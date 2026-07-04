@@ -70,6 +70,7 @@ builder.Services.AddScoped<ISqlUnitOfWork>(_ => new DapperUnitOfWork(connectionS
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWork>());
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 
 var app = builder.Build();
 

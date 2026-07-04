@@ -19,7 +19,9 @@ public sealed class AuthController(
     IInteractor<RefreshCommand, Result<AuthTokenResponse>> refresh,
     IInteractor<RevokeCommand, Result> revoke,
     IInteractor<MeQuery, Result<UserInfo>> me,
-    IInteractor<ChangePasswordCommand, Result> changePassword) : ControllerBase
+    IInteractor<ChangePasswordCommand, Result> changePassword,
+    IInteractor<ForgotPasswordCommand, Result> forgotPassword,
+    IInteractor<ResetPasswordCommand, Result> resetPassword) : ControllerBase
 {
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
@@ -102,6 +104,25 @@ public sealed class AuthController(
             return Unauthorized();
 
         var result = await changePassword.ExecuteAsync(new ChangePasswordCommand(uid, req.CurrentPassword, req.NewPassword), ct);
+        return result.IsSuccess ? Ok() : ToError(result.Error);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req, CancellationToken ct)
+    {
+        await forgotPassword.ExecuteAsync(new ForgotPasswordCommand(req.Email), ct);
+        return Ok();
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest req, CancellationToken ct)
+    {
+        var result = await resetPassword.ExecuteAsync(new ResetPasswordCommand(req.Token, req.NewPassword), ct);
         return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 

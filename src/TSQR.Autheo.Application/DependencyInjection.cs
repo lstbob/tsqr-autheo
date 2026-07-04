@@ -23,6 +23,8 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<RevokeCommand, Result>, RevokeHandler>();
         services.AddScoped<IInteractor<ChangePasswordCommand, Result>, ChangePasswordHandler>();
         services.AddScoped<IInteractor<MeQuery, Result<UserInfo>>, MeHandler>();
+        services.AddScoped<IInteractor<ForgotPasswordCommand, Result>, ForgotPasswordHandler>();
+        services.AddScoped<IInteractor<ResetPasswordCommand, Result>, ResetPasswordHandler>();
         return services;
     }
 }
