@@ -1,0 +1,121 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+using System.Text.Json;
+using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Domain;
+using TSQR.Autheo.WebApi.Controllers.Dtos;
+using TSQR.Common.Errors;
+using TSQR.Common.Interactors;
+using TSQR.Common.Results;
+
+namespace TSQR.Autheo.WebApi.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+public sealed class AuthController(
+    IInteractor<RegisterCommand, Result<RegisteredUser>> register,
+    IInteractor<LoginCommand, Result<AuthTokenResponse>> login,
+    IInteractor<RefreshCommand, Result<AuthTokenResponse>> refresh,
+    IInteractor<RevokeCommand, Result> revoke,
+    IInteractor<MeQuery, Result<UserInfo>> me,
+    IInteractor<ChangePasswordCommand, Result> changePassword) : ControllerBase
+{
+    private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
+
+    [HttpPost("register")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(RegisteredUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
+    {
+        RoleName? role = null;
+        if (!string.IsNullOrEmpty(req.Role) && Enum.TryParse<RoleName>(req.Role, ignoreCase: true, out var r))
+            role = r;
+
+        var result = await register.ExecuteAsync(
+            new RegisterCommand(req.Email, req.Password, req.FullName, role, req.MemberId),
+            ct);
+
+        return result.IsSuccess
+            ? Ok(new RegisteredUserDto(
+                result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role, result.Value.MemberId))
+            : ToError(result.Error);
+    }
+
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AuthTokenResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Login(LoginRequest req, CancellationToken ct)
+    {
+        var result = await login.ExecuteAsync(new LoginCommand(req.Email, req.Password, ClientIp), ct);
+        return result.IsSuccess ? Ok(Map(result.Value)) : ToError(result.Error);
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AuthTokenResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Refresh(RefreshRequest req, CancellationToken ct)
+    {
+        var result = await refresh.ExecuteAsync(new RefreshCommand(req.RefreshToken, ClientIp), ct);
+        return result.IsSuccess ? Ok(Map(result.Value)) : ToError(result.Error);
+    }
+
+    [HttpPost("revoke")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Revoke(RevokeRequest req, CancellationToken ct)
+    {
+        await revoke.ExecuteAsync(new RevokeCommand(req.RefreshToken, ClientIp), ct);
+        return Ok();
+    }
+
+    [Authorize]
+    [HttpGet("me")]
+    [ProducesResponseType(typeof(UserInfoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Me(CancellationToken ct)
+    {
+        var sub = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)
+                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (sub is null || !Guid.TryParse(sub, out var uid))
+            return Unauthorized();
+
+        var result = await me.ExecuteAsync(new MeQuery(uid), ct);
+        return result.IsSuccess
+            ? Ok(new UserInfoDto(result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role, result.Value.MemberId))
+            : ToError(result.Error);
+    }
+
+    [Authorize]
+    [HttpPost("change-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest req, CancellationToken ct)
+    {
+        var sub = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)
+                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (sub is null || !Guid.TryParse(sub, out var uid))
+            return Unauthorized();
+
+        var result = await changePassword.ExecuteAsync(new ChangePasswordCommand(uid, req.CurrentPassword, req.NewPassword), ct);
+        return result.IsSuccess ? Ok() : ToError(result.Error);
+    }
+
+    [AllowAnonymous]
+    [HttpGet("health")]
+    public IActionResult Health() => Ok(new { status = "ok", service = "tsqr-autheo", time = DateTime.UtcNow });
+
+    private static AuthTokenResponseDto Map(AuthTokenResponse t) =>
+        new(t.AccessToken, t.RefreshToken, t.ExpiresIn, t.ExpiresAt,
+            new UserInfoDto(t.User.Id, t.User.Email, t.User.FullName, t.User.Role, t.User.MemberId));
+
+    private IActionResult ToError(Error err) => err switch
+    {
+        NotFoundError e => NotFound(new ErrorResponse(e.Code, e.Message)),
+        _ => BadRequest(new ErrorResponse(err.Code, err.Message)),
+    };
+}

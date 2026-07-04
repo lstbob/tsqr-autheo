@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/TSQR.Autheo.Domain/TSQR.Autheo.Domain.csproj" />
+  <Project Path="src/TSQR.Autheo.Application/TSQR.Autheo.Application.csproj" />
+  <Project Path="src/TSQR.Autheo.Infrastructure/TSQR.Autheo.Infrastructure.csproj" />
+  <Project Path="src/TSQR.Autheo.WebApi/TSQR.Autheo.WebApi.csproj" />
+</Solution>

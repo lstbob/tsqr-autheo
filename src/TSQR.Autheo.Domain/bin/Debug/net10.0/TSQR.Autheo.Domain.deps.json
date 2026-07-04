@@ -1,0 +1,41 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "TSQR.Autheo.Domain/1.0.0": {
+        "dependencies": {
+          "TSQR.Common": "1.0.0"
+        },
+        "runtime": {
+          "TSQR.Autheo.Domain.dll": {}
+        }
+      },
+      "TSQR.Common/1.0.0": {
+        "runtime": {
+          "lib/net10.0/TSQR.Common.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "TSQR.Autheo.Domain/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "TSQR.Common/1.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-k0IeLwPF/+p63Nax9nmKWJbHh1JWWq4/7OOvO9PDgOBmUP2AhwnZ5kBDzbcUo3oei7O75MrExEiPBLjFyM2/sA==",
+      "path": "tsqr.common/1.0.0",
+      "hashPath": "tsqr.common.1.0.0.nupkg.sha512"
+    }
+  }
+}

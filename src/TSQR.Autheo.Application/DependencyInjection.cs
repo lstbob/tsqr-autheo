@@ -1,0 +1,28 @@
+using Microsoft.Extensions.DependencyInjection;
+using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
+using TSQR.Autheo.Domain;
+using TSQR.Common.Interactors;
+using TSQR.Common.Results;
+
+namespace TSQR.Autheo.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddAutheoApplication(this IServiceCollection services)
+    {
+        services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
+        // JwtOptions is bound from configuration (IOptions<JwtOptions>) in the
+        // WebApi Program.cs — registering it here would override the configured
+        // values with empty defaults.
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+
+        services.AddScoped<IInteractor<RegisterCommand, Result<RegisteredUser>>, RegisterHandler>();
+        services.AddScoped<IInteractor<LoginCommand, Result<AuthTokenResponse>>, LoginHandler>();
+        services.AddScoped<IInteractor<RefreshCommand, Result<AuthTokenResponse>>, RefreshHandler>();
+        services.AddScoped<IInteractor<RevokeCommand, Result>, RevokeHandler>();
+        services.AddScoped<IInteractor<ChangePasswordCommand, Result>, ChangePasswordHandler>();
+        services.AddScoped<IInteractor<MeQuery, Result<UserInfo>>, MeHandler>();
+        return services;
+    }
+}

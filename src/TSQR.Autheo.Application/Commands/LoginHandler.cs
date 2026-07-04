@@ -1,0 +1,52 @@
+using System.Security.Cryptography;
+using System.Text;
+using TSQR.Autheo.Application.Services;
+using TSQR.Autheo.Domain;
+using TSQR.Common.Errors;
+using TSQR.Common.Interactors;
+using TSQR.Common.Results;
+
+namespace TSQR.Autheo.Application.Commands;
+
+public sealed class LoginHandler(
+    IUserRepository userRepo,
+    IRefreshTokenRepository refreshRepo,
+    IPasswordHasher hasher,
+    IJwtTokenService jwt,
+    IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
+{
+    public async Task<Result<AuthTokenResponse>> ExecuteAsync(LoginCommand cmd, CancellationToken ct = default)
+    {
+        var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
+            return new ValidationError("Credentials", "Email and password are required.");
+
+        var user = await userRepo.GetByEmailAsync(email, ct);
+        if (user is null || !user.IsActive)
+            return new ValidationError("Credentials", "Invalid email or password.");
+
+        if (!hasher.Verify(cmd.Password, user.PasswordHash))
+            return new ValidationError("Credentials", "Invalid email or password.");
+
+        user.RecordLogin(DateTime.UtcNow);
+        userRepo.Update(user);
+
+        var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
+        var refreshToken = RefreshToken.Create(
+            new RefreshTokenId(Guid.NewGuid()),
+            user.Id,
+            HashToken(plainRefresh),
+            DateTime.UtcNow.AddDays(7),
+            cmd.ClientIp ?? "unknown");
+        refreshRepo.AddAsync(refreshToken, ct).GetAwaiter().GetResult();
+        await uow.SaveChangesAsync(ct);
+
+        return new AuthTokenResponse(
+            accessToken, plainRefresh,
+            (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
+            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId));
+    }
+
+    public static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+}
