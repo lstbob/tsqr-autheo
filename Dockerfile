@@ -3,7 +3,8 @@ WORKDIR /src
 
 # Build tsqr-common from source (avoids GitHub Packages auth)
 COPY --from=common . ./tsqr-common
-RUN dotnet pack ./tsqr-common/src/TSQR.Common/TSQR.Common.csproj -c Release -o /tmp/nupkg
+RUN rm ./tsqr-common/nuget.config && \
+    dotnet pack ./tsqr-common/src/TSQR.Common/TSQR.Common.csproj -c Release -o /tmp/nupkg
 RUN dotnet nuget add source /tmp/nupkg --name local-common
 
 COPY nuget.config .
