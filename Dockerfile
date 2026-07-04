@@ -5,10 +5,10 @@ WORKDIR /src
 COPY --from=common . ./tsqr-common
 RUN rm ./tsqr-common/nuget.config && \
     dotnet pack ./tsqr-common/src/TSQR.Common/TSQR.Common.csproj -c Release -o /tmp/nupkg
-RUN dotnet nuget add source /tmp/nupkg --name local-common
 
 COPY nuget.config .
-RUN dotnet nuget remove source github-lstbob
+RUN dotnet nuget remove source github-lstbob && \
+    dotnet nuget add source /tmp/nupkg --name local-common
 COPY TSQR.Autheo.slnx .
 COPY src/TSQR.Autheo.Domain/ ./src/TSQR.Autheo.Domain/
 COPY src/TSQR.Autheo.Application/ ./src/TSQR.Autheo.Application/
