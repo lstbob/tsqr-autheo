@@ -23,11 +23,28 @@ CREATE TABLE IF NOT EXISTS RefreshTokens (
     CreatedByIp         VARCHAR(50),
     RevokedAt           TIMESTAMP NULL,
     RevokedByIp         VARCHAR(50) NULL,
-    ReplacedByTokenHash VARCHAR(128) NULL
+    ReplacedByTokenHash VARCHAR(128) NULL,
+    RevokedReasonIsReuse BOOLEAN NULL
 );
 
 CREATE INDEX IF NOT EXISTS IX_RefreshTokens_UserId ON RefreshTokens(UserId);
 CREATE INDEX IF NOT EXISTS IX_RefreshTokens_TokenHash ON RefreshTokens(TokenHash);
+
+-- Keep existing databases in sync when this script is re-run manually.
+ALTER TABLE RefreshTokens ADD COLUMN IF NOT EXISTS RevokedReasonIsReuse BOOLEAN NULL;
+
+CREATE TABLE IF NOT EXISTS PasswordResetTokens (
+    Id              UUID PRIMARY KEY,
+    UserId          UUID NOT NULL REFERENCES Users(Id),
+    TokenHash       VARCHAR(128) NOT NULL UNIQUE,
+    ExpiresAt       TIMESTAMP NOT NULL,
+    CreatedAt       TIMESTAMP NOT NULL DEFAULT now(),
+    IsUsed          BOOLEAN NOT NULL DEFAULT FALSE,
+    UsedAt          TIMESTAMP NULL
+);
+
+CREATE INDEX IF NOT EXISTS IX_PasswordResetTokens_TokenHash ON PasswordResetTokens(TokenHash);
+CREATE INDEX IF NOT EXISTS IX_PasswordResetTokens_UserId ON PasswordResetTokens(UserId);
 
 -- Seed: admin user. Password = "ChangeMe!123" (Pbkdf2, 100k iter, HMACSHA256).
 -- Format: "{iterations}.{salt-base64}.{hash-base64}". Regenerate via autheo's

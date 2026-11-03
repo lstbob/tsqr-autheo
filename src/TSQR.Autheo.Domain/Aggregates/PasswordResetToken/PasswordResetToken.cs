@@ -32,4 +32,30 @@ public sealed class PasswordResetToken
         IsUsed = true;
         UsedAt = DateTime.UtcNow;
     }
+
+    /// <summary>
+    /// Rehydrates the aggregate from persistence. Dapper cannot use the
+    /// private parameterless constructor, so the repository maps a row DTO
+    /// through this factory.
+    /// </summary>
+    public static PasswordResetToken Rehydrate(
+        Guid id,
+        Guid userId,
+        string tokenHash,
+        DateTime expiresAt,
+        DateTime createdAt,
+        bool isUsed,
+        DateTime? usedAt)
+    {
+        return new PasswordResetToken
+        {
+            Id = id,
+            UserId = userId,
+            TokenHash = tokenHash,
+            ExpiresAt = expiresAt,
+            CreatedAt = createdAt,
+            IsUsed = isUsed,
+            UsedAt = usedAt,
+        };
+    }
 }

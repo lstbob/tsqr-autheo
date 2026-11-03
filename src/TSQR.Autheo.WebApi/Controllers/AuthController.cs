@@ -4,9 +4,7 @@ using Microsoft.Extensions.Configuration;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using TSQR.Autheo.Application.Commands;
-using TSQR.Autheo.Domain;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
 using TSQR.Common.Errors;
 using TSQR.Common.Interactors;
@@ -38,12 +36,8 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
     {
-        RoleName? role = null;
-        if (!string.IsNullOrEmpty(req.Role) && Enum.TryParse<RoleName>(req.Role, ignoreCase: true, out var r))
-            role = r;
-
         var result = await register.ExecuteAsync(
-            new RegisterCommand(req.Email, req.Password, req.FullName, role, req.MemberId),
+            new RegisterCommand(req.Email, req.Password, req.FullName, req.MemberId),
             ct);
 
         return result.IsSuccess

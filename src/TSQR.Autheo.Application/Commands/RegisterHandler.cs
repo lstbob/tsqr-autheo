@@ -26,13 +26,14 @@ public sealed class RegisterHandler(
         if (await userRepo.GetByEmailAsync(email, ct) is not null)
             return new ValidationError("Email", "A user with this email already exists.");
 
-        var role = cmd.Role ?? RoleName.Regular;
+        // Public registration can never choose its role. Elevation is an
+        // admin-only operation; every self-registered account starts Regular.
         var user = User.Create(
             new UserId(Guid.NewGuid()),
             email,
             hasher.Hash(cmd.Password),
             cmd.FullName.Trim(),
-            role,
+            RoleName.Regular,
             cmd.MemberId);
 
         await userRepo.AddAsync(user, ct);

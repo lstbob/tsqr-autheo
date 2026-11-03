@@ -8,14 +8,28 @@ public sealed class PasswordResetTokenRepository(ISqlUnitOfWork uow) : IPassword
     {
         await uow.Connection.ExecuteAsync(
             @"INSERT INTO PasswordResetTokens (Id, UserId, TokenHash, ExpiresAt, CreatedAt, IsUsed, UsedAt)
-              VALUES (@Id, @UserId, @TokenHash, @ExpiresAt, @CreatedAt, @IsUsed, @UsedAt)", token);
+              VALUES (@Id, @UserId, @TokenHash, @ExpiresAt, @CreatedAt, @IsUsed, @UsedAt)",
+            new
+            {
+                token.Id,
+                token.UserId,
+                token.TokenHash,
+                token.ExpiresAt,
+                token.CreatedAt,
+                token.IsUsed,
+                UsedAt = (object?)token.UsedAt ?? DBNull.Value,
+            });
     }
 
     public async Task<PasswordResetToken?> GetByTokenHashAsync(string tokenHash, CancellationToken ct = default)
     {
-        return await uow.Connection.QuerySingleOrDefaultAsync<PasswordResetToken>(
-            "SELECT * FROM PasswordResetTokens WHERE TokenHash = @TokenHash",
+        var row = await uow.Connection.QuerySingleOrDefaultAsync<PasswordResetTokenRow>(
+            @"SELECT Id, UserId, TokenHash, ExpiresAt, CreatedAt, IsUsed, UsedAt
+                FROM PasswordResetTokens
+               WHERE TokenHash = @TokenHash",
             new { TokenHash = tokenHash });
+
+        return row is null ? null : Map(row);
     }
 
     public async Task UpdateAsync(PasswordResetToken token, CancellationToken ct = default)
@@ -31,4 +45,23 @@ public sealed class PasswordResetTokenRepository(ISqlUnitOfWork uow) : IPassword
             "UPDATE PasswordResetTokens SET IsUsed = TRUE, UsedAt = @Now WHERE UserId = @UserId AND IsUsed = FALSE",
             new { UserId = userId, Now = DateTime.UtcNow });
     }
+
+    private static PasswordResetToken Map(PasswordResetTokenRow r) =>
+        PasswordResetToken.Rehydrate(
+            r.Id,
+            r.UserId,
+            r.TokenHash,
+            r.ExpiresAt,
+            r.CreatedAt,
+            r.IsUsed,
+            r.UsedAt);
+
+    public sealed record PasswordResetTokenRow(
+        Guid Id,
+        Guid UserId,
+        string TokenHash,
+        DateTime ExpiresAt,
+        DateTime CreatedAt,
+        bool IsUsed,
+        DateTime? UsedAt);
 }

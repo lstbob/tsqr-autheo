@@ -6,7 +6,6 @@ public record RegisterRequest(
     [Required, EmailAddress] string Email,
     [Required, MinLength(6)] string Password,
     [Required] string FullName,
-    string? Role,
     Guid? MemberId);
 
 public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);

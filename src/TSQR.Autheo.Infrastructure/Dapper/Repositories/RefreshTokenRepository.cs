@@ -7,7 +7,7 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
     public async Task<RefreshToken?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<RefreshTokenRow>(
-            "SELECT Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash FROM RefreshTokens WHERE Id = @Id",
+            "SELECT Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash, RevokedReasonIsReuse FROM RefreshTokens WHERE Id = @Id",
             new { Id = id });
         return row is null ? null : Map(row);
     }
@@ -15,7 +15,7 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
     public async Task<RefreshToken?> GetByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<RefreshTokenRow>(
-            "SELECT Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash FROM RefreshTokens WHERE TokenHash = @TokenHash",
+            "SELECT Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash, RevokedReasonIsReuse FROM RefreshTokens WHERE TokenHash = @TokenHash",
             new { TokenHash = tokenHash });
         return row is null ? null : Map(row);
     }
@@ -23,8 +23,8 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
     public async Task AddAsync(RefreshToken token, CancellationToken cancellationToken = default)
     {
         await uow.Connection.ExecuteAsync(
-            @"INSERT INTO RefreshTokens (Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash)
-              VALUES (@Id, @UserId, @TokenHash, @ExpiresAt, @CreatedAt, @CreatedByIp, @RevokedAt, @RevokedByIp, @ReplacedByTokenHash)",
+            @"INSERT INTO RefreshTokens (Id, UserId, TokenHash, ExpiresAt, CreatedAt, CreatedByIp, RevokedAt, RevokedByIp, ReplacedByTokenHash, RevokedReasonIsReuse)
+              VALUES (@Id, @UserId, @TokenHash, @ExpiresAt, @CreatedAt, @CreatedByIp, @RevokedAt, @RevokedByIp, @ReplacedByTokenHash, @RevokedReasonIsReuse)",
             new
             {
                 Id = token.Id.Value,
@@ -36,6 +36,7 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
                 RevokedAt = (object?)token.RevokedAt ?? DBNull.Value,
                 RevokedByIp = (object?)token.RevokedByIp ?? DBNull.Value,
                 ReplacedByTokenHash = (object?)token.ReplacedByTokenHash ?? DBNull.Value,
+                RevokedReasonIsReuse = (object?)token.RevokedReasonIsReuse ?? DBNull.Value,
             });
     }
 
@@ -45,7 +46,8 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
             @"UPDATE RefreshTokens
                  SET RevokedAt = @RevokedAt,
                      RevokedByIp = @RevokedByIp,
-                     ReplacedByTokenHash = @ReplacedByTokenHash
+                     ReplacedByTokenHash = @ReplacedByTokenHash,
+                     RevokedReasonIsReuse = @RevokedReasonIsReuse
                WHERE Id = @Id",
             new
             {
@@ -53,6 +55,7 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
                 RevokedAt = (object?)token.RevokedAt ?? DBNull.Value,
                 RevokedByIp = (object?)token.RevokedByIp ?? DBNull.Value,
                 ReplacedByTokenHash = (object?)token.ReplacedByTokenHash ?? DBNull.Value,
+                RevokedReasonIsReuse = (object?)token.RevokedReasonIsReuse ?? DBNull.Value,
             }).GetAwaiter().GetResult();
     }
 
@@ -66,7 +69,8 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
             r.CreatedByIp,
             r.RevokedAt,
             r.RevokedByIp,
-            r.ReplacedByTokenHash);
+            r.ReplacedByTokenHash,
+            r.RevokedReasonIsReuse);
 
     public sealed record RefreshTokenRow(
         Guid Id,
@@ -77,5 +81,6 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
         string? CreatedByIp,
         DateTime? RevokedAt,
         string? RevokedByIp,
-        string? ReplacedByTokenHash);
+        string? ReplacedByTokenHash,
+        bool? RevokedReasonIsReuse);
 }

@@ -9,6 +9,8 @@ using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 using TSQR.Autheo.Infrastructure.Dapper;
 using TSQR.Autheo.Infrastructure.Dapper.Repositories;
+using TSQR.Autheo.Infrastructure.Options;
+using TSQR.Autheo.Infrastructure.Services;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
 using TSQR.Autheo.WebApi.Middleware;
 
@@ -71,6 +73,13 @@ builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWo
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
+
+var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
+builder.Services.AddSingleton(emailOptions);
+if (!string.IsNullOrWhiteSpace(emailOptions.SmtpHost))
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+else
+    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
 
 var app = builder.Build();
 

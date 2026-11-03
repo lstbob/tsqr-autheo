@@ -1,8 +1,6 @@
-using TSQR.Autheo.Domain;
-
 namespace TSQR.Autheo.Application.Commands;
 
-public record RegisterCommand(string Email, string Password, string FullName, RoleName? Role, Guid? MemberId);
+public record RegisterCommand(string Email, string Password, string FullName, Guid? MemberId);
 
 public record LoginCommand(string Email, string Password, string? ClientIp);
 

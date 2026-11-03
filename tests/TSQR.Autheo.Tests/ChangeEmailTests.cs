@@ -99,39 +99,4 @@ public class ChangeEmailTests
             RoleName.Regular,
             isEmailConfirmed: isEmailConfirmed);
 
-    private sealed class FakeUserRepository : IUserRepository
-    {
-        public List<User> Users { get; } = [];
-
-        public Task<User?> GetByIdAsync(
-            UserId id,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Users.FirstOrDefault(u => u.Id.Value == id.Value));
-
-        public Task<User?> GetByEmailAsync(
-            string email,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
-
-        public Task AddAsync(
-            User user,
-            CancellationToken cancellationToken = default)
-        {
-            Users.Add(user);
-            return Task.CompletedTask;
-        }
-
-        public void Update(User user) { }
-    }
-
-    private sealed class FakeUnitOfWork : IUnitOfWork
-    {
-        public int SaveCount { get; private set; }
-
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-        {
-            SaveCount++;
-            return Task.FromResult(0);
-        }
-    }
 }

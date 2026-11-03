@@ -1,0 +1,180 @@
+using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
+using TSQR.Autheo.Domain;
+using TSQR.Common.Errors;
+
+namespace TSQR.Autheo.Tests;
+
+public class PasswordResetTests
+{
+    [Fact]
+    public async Task ForgotPassword_KnownEmail_PersistsHashAndSendsRawToken()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        var sender = new FakeEmailSender();
+        var uow = new FakeUnitOfWork();
+        var handler = new ForgotPasswordHandler(userRepo, tokenRepo, sender, uow);
+
+        var result = await handler.ExecuteAsync(
+            new ForgotPasswordCommand(" User@Example.COM "));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, tokenRepo.RevokeAllCount);
+        Assert.Equal(1, uow.SaveCount);
+        Assert.Single(tokenRepo.Tokens);
+        Assert.Single(sender.Sent);
+
+        var stored = tokenRepo.Tokens[0];
+        var sent = sender.Sent[0];
+        Assert.Equal("user@example.com", sent.Email);
+        Assert.Equal(64, sent.Token.Length);
+        Assert.NotEqual(sent.Token, stored.TokenHash);
+        Assert.Equal(PasswordResetTokenSecret.Hash(sent.Token), stored.TokenHash);
+        Assert.True(stored.ExpiresAt > DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_UnknownEmail_StaysSilentAndDoesNotSave()
+    {
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        var sender = new FakeEmailSender();
+        var uow = new FakeUnitOfWork();
+        var handler = new ForgotPasswordHandler(
+            new FakeUserRepository(), tokenRepo, sender, uow);
+
+        var result = await handler.ExecuteAsync(
+            new ForgotPasswordCommand("missing@example.com"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(tokenRepo.Tokens);
+        Assert.Empty(sender.Sent);
+        Assert.Equal(0, tokenRepo.RevokeAllCount);
+        Assert.Equal(0, uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_RevokesPreviousTokens()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        var oldToken = PasswordResetToken.Create(
+            user.Id.Value, "old-hash", DateTime.UtcNow.AddHours(1));
+        tokenRepo.Tokens.Add(oldToken);
+        var handler = new ForgotPasswordHandler(
+            userRepo, tokenRepo, new FakeEmailSender(), new FakeUnitOfWork());
+
+        var result = await handler.ExecuteAsync(
+            new ForgotPasswordCommand(user.Email));
+
+        Assert.True(result.IsSuccess);
+        Assert.True(oldToken.IsUsed);
+        Assert.NotNull(oldToken.UsedAt);
+        Assert.Equal(2, tokenRepo.Tokens.Count);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_DeliveryFailure_StillReturnsSuccess()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        var sender = new FakeEmailSender
+        {
+            SendException = new InvalidOperationException("SMTP unavailable"),
+        };
+        var uow = new FakeUnitOfWork();
+        var handler = new ForgotPasswordHandler(userRepo, tokenRepo, sender, uow);
+
+        var result = await handler.ExecuteAsync(
+            new ForgotPasswordCommand(user.Email));
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(tokenRepo.Tokens);
+        Assert.Equal(1, uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ValidToken_ChangesPasswordAndConsumesToken()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var rawToken = PasswordResetTokenSecret.Create();
+        var resetToken = PasswordResetToken.Create(
+            user.Id.Value,
+            PasswordResetTokenSecret.Hash(rawToken),
+            DateTime.UtcNow.AddHours(1));
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        tokenRepo.Tokens.Add(resetToken);
+        var uow = new FakeUnitOfWork();
+        var handler = new ResetPasswordHandler(
+            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+
+        var result = await handler.ExecuteAsync(
+            new ResetPasswordCommand(rawToken, "newpass1"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("hashed:newpass1", user.PasswordHash);
+        Assert.True(resetToken.IsUsed);
+        Assert.NotNull(resetToken.UsedAt);
+        Assert.Equal(1, uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ExpiredToken_ReturnsValidationAndDoesNotSave()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var rawToken = PasswordResetTokenSecret.Create();
+        var resetToken = PasswordResetToken.Create(
+            user.Id.Value,
+            PasswordResetTokenSecret.Hash(rawToken),
+            DateTime.UtcNow.AddMinutes(-1));
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        tokenRepo.Tokens.Add(resetToken);
+        var uow = new FakeUnitOfWork();
+        var handler = new ResetPasswordHandler(
+            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+
+        var result = await handler.ExecuteAsync(
+            new ResetPasswordCommand(rawToken, "newpass1"));
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ValidationError>(result.Error);
+        Assert.False(resetToken.IsUsed);
+        Assert.NotEqual("hashed:newpass1", user.PasswordHash);
+        Assert.Equal(0, uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ShortPassword_ReturnsValidation()
+    {
+        var userRepo = new FakeUserRepository();
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        var uow = new FakeUnitOfWork();
+        var handler = new ResetPasswordHandler(
+            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+
+        var result = await handler.ExecuteAsync(
+            new ResetPasswordCommand("token", "short"));
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ValidationError>(result.Error);
+        Assert.Equal(0, uow.SaveCount);
+    }
+
+    private static User NewUser(string email) =>
+        User.Create(
+            new UserId(Guid.NewGuid()),
+            email,
+            "password-hash",
+            "Test User",
+            RoleName.Regular);
+}

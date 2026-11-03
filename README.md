@@ -8,7 +8,7 @@ Authentication / authorization microservice for the TownsSquare platform.
 - Custom JWT issuance (symmetric HMAC-SHA256, issuer `tsqr-autheo`, audience `tsqr-services`)
 - Password hashing: Pbkdf2 (HMACSHA256, 100k iterations, 16-byte salt, 32-byte hash)
 - Persistence: Dapper + Npgsql against a dedicated `tsqr_autheo` PostgreSQL database
-- Refresh tokens: 32-byte random, stored as SHA256 hash, family-revocation on reuse, 7-day sliding rotation
+- Refresh tokens: 32-byte random, stored as SHA256 hash, family-revocation on reuse (with the reuse reason persisted), 7-day sliding rotation
 
 ## Roles
 
@@ -26,11 +26,14 @@ All under `/api/auth`:
 | POST   | `/revoke`            | Authenticated     | Revoke a refresh token chain.                        |
 | GET    | `/me`                | Authenticated     | Return user info from the bearer token.              |
 | POST   | `/change-password`   | Authenticated     | Change own password using current password.         |
+| POST   | `/change-email`      | Internal service  | Verified email change from the identity service.     |
+| POST   | `/forgot-password`   | AllowAnonymous    | Send a reset token out of band; always returns 200.  |
+| POST   | `/reset-password`    | AllowAnonymous    | Consume a reset token and change the password.       |
 | GET    | `/health`            | AllowAnonymous    | Liveness/readiness probe for compose healthchecks. |
 
 ## Configuration
 
-Required environment variables:
+Environment variables:
 
 | Var | Notes |
 |---|---|
@@ -38,6 +41,13 @@ Required environment variables:
 | `Jwt__Key` | Symmetric HMAC key, >= 32 chars; **must be identical** across `tsqr-autheo`, `tsqr-tool-lib`, and `tsqr-gateway` |
 | `Jwt__Issuer` | Optional override (`tsqr-autheo` default) |
 | `Jwt__Audience` | Optional override (`tsqr-services` default) |
+| `InternalApi__Key` | Shared service key required by `/change-email`; identity sends it as `X-Internal-Api-Key` |
+| `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/portal/reset-password`) |
+| `Email__LogResetToken` | Local-dev only: log the raw reset token when no SMTP server is configured. Never enable in production |
+| `Email__SmtpHost` | SMTP host; when set, reset messages are delivered by email instead of the local logger |
+| `Email__SmtpPort` / `Email__SmtpUseSsl` | SMTP port (default `587`) and TLS toggle |
+| `Email__SmtpUserName` / `Email__SmtpPassword` | Optional SMTP credentials |
+| `Email__FromAddress` / `Email__FromName` | Optional sender identity |
 
 ## Seeded admin
 
@@ -56,6 +66,7 @@ dotnet build
 ASPNETCORE_ENVIRONMENT=Development \
   ConnectionStrings__DefaultConnection='Host=localhost;Port=5432;Database=tsqr_autheo;Username=tsqr;Password=...' \
   Jwt__Key='change-me-at-least-32-characters-long-please!!' \
+  Email__LogResetToken='true' \
   dotnet run --project src/TSQR.Autheo.WebApi
 ```
 

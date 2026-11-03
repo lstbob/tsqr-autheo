@@ -84,7 +84,8 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         string? createdByIp,
         DateTime? revokedAt,
         string? revokedByIp,
-        string? replacedByTokenHash)
+        string? replacedByTokenHash,
+        bool? revokedReasonIsReuse)
     {
         var token = Create(id, userId, tokenHash, expiresAt, createdByIp ?? "unknown");
         var state = (RefreshToken)token;
@@ -92,6 +93,7 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         state.RevokedAt = revokedAt;
         state.RevokedByIp = revokedByIp;
         state.ReplacedByTokenHash = replacedByTokenHash;
+        state.RevokedReasonIsReuse = revokedReasonIsReuse;
         return state;
     }
 }
