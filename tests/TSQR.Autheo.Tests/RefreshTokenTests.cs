@@ -39,4 +39,26 @@ public class RefreshTokenTests
 
         Assert.Null(token.RevokedReasonIsReuse);
     }
+
+    [Fact]
+    public void Revoke_AlreadyRevoked_PreservesAuditAndMarksReuse()
+    {
+        var now = DateTime.UtcNow;
+        var token = RefreshToken.Create(
+            new RefreshTokenId(Guid.NewGuid()),
+            new UserId(Guid.NewGuid()),
+            "token-hash",
+            now.AddDays(1),
+            "127.0.0.1");
+
+        token.Revoke("legitimate-client");
+        var originalRevokedAt = token.RevokedAt;
+        var originalRevokedByIp = token.RevokedByIp;
+
+        token.Revoke("attacker", reuseDetected: true);
+
+        Assert.Equal(originalRevokedAt, token.RevokedAt);
+        Assert.Equal(originalRevokedByIp, token.RevokedByIp);
+        Assert.True(token.RevokedReasonIsReuse);
+    }
 }

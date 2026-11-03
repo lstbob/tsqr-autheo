@@ -26,20 +26,15 @@ public sealed class RefreshHandler(
             return new ValidationError("RefreshToken", "Refresh token not recognized.");
 
         // Reuse detection: an already-revoked token offered again means refresh
-        // theft — revoke the entire family chain.
+        // theft — revoke the entire family chain. Revoke() preserves the
+        // original RevokedAt/RevokedByIp audit trail.
         if (existing.RevokedAt is not null)
-        {
-            existing.Revoke(cmd.ClientIp, reuseDetected: true);
-            refreshRepo.Update(existing);
-            await RevokeDescendantsAsync(existing, refreshRepo, ct);
-            await uow.SaveChangesAsync(ct);
-            return new ValidationError("RefreshToken", "Refresh token has been revoked.");
-        }
+            return await RejectReuseAsync(existing, cmd.ClientIp, refreshRepo, uow, ct);
 
         if (!existing.IsActive)
         {
             existing.Revoke(cmd.ClientIp);
-            refreshRepo.Update(existing);
+            await refreshRepo.UpdateAsync(existing, ct);
             await uow.SaveChangesAsync(ct);
             return new ValidationError("RefreshToken", "Refresh token is no longer active.");
         }
@@ -50,14 +45,41 @@ public sealed class RefreshHandler(
 
         var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
         var replacement = existing.Rotate(HashToken(plainRefresh), DateTime.UtcNow.AddDays(7), cmd.ClientIp);
+
+        // The conditional parent update is the optimistic lock. If another
+        // request rotated this token between our read and write, we must not
+        // insert a second replacement and fork the family chain.
+        if (!await refreshRepo.TryUpdateRotationAsync(existing, ct))
+        {
+            var current = await refreshRepo.GetByTokenHashAsync(tokenHash, ct);
+            if (current is not null)
+                return await RejectReuseAsync(current, cmd.ClientIp, refreshRepo, uow, ct);
+
+            await uow.SaveChangesAsync(ct);
+            return new ValidationError("RefreshToken", "Refresh token has been revoked.");
+        }
+
         await refreshRepo.AddAsync(replacement, ct);
-        refreshRepo.Update(existing);
         await uow.SaveChangesAsync(ct);
 
         return new AuthTokenResponse(
             accessToken, plainRefresh,
             (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
             new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId));
+    }
+
+    private static async Task<Result<AuthTokenResponse>> RejectReuseAsync(
+        RefreshToken token,
+        string? clientIp,
+        IRefreshTokenRepository refreshRepo,
+        IUnitOfWork uow,
+        CancellationToken ct)
+    {
+        token.Revoke(clientIp, reuseDetected: true);
+        await refreshRepo.UpdateAsync(token, ct);
+        await RevokeDescendantsAsync(token, refreshRepo, ct);
+        await uow.SaveChangesAsync(ct);
+        return new ValidationError("RefreshToken", "Refresh token has been revoked.");
     }
 
     private static async Task RevokeDescendantsAsync(
@@ -73,7 +95,7 @@ public sealed class RefreshHandler(
             if (next.RevokedAt is null)
             {
                 next.Revoke("system", reuseDetected: true);
-                refreshRepo.Update(next);
+                await refreshRepo.UpdateAsync(next, ct);
             }
             cursor = next;
         }

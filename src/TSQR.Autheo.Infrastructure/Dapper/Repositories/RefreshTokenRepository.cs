@@ -40,24 +40,51 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
             });
     }
 
-    public void Update(RefreshToken token)
+    public async Task<bool> TryUpdateRotationAsync(
+        RefreshToken token,
+        CancellationToken cancellationToken = default)
     {
-        uow.Connection.ExecuteAsync(
+        // The predicate is the optimistic lock. A second concurrent refresh of
+        // the same parent blocks on the row lock, then re-evaluates this WHERE
+        // clause after the winner commits and sees zero rows.
+        var affected = await uow.Connection.ExecuteAsync(
+            @"UPDATE RefreshTokens
+                 SET RevokedAt = @RevokedAt,
+                     RevokedByIp = @RevokedByIp,
+                     ReplacedByTokenHash = @ReplacedByTokenHash,
+                     RevokedReasonIsReuse = @RevokedReasonIsReuse
+               WHERE Id = @Id
+                 AND RevokedAt IS NULL
+                 AND ReplacedByTokenHash IS NULL
+                 AND RevokedReasonIsReuse IS NULL",
+            ToParameters(token));
+
+        return affected == 1;
+    }
+
+    public async Task UpdateAsync(
+        RefreshToken token,
+        CancellationToken cancellationToken = default)
+    {
+        await uow.Connection.ExecuteAsync(
             @"UPDATE RefreshTokens
                  SET RevokedAt = @RevokedAt,
                      RevokedByIp = @RevokedByIp,
                      ReplacedByTokenHash = @ReplacedByTokenHash,
                      RevokedReasonIsReuse = @RevokedReasonIsReuse
                WHERE Id = @Id",
-            new
-            {
-                Id = token.Id.Value,
-                RevokedAt = (object?)token.RevokedAt ?? DBNull.Value,
-                RevokedByIp = (object?)token.RevokedByIp ?? DBNull.Value,
-                ReplacedByTokenHash = (object?)token.ReplacedByTokenHash ?? DBNull.Value,
-                RevokedReasonIsReuse = (object?)token.RevokedReasonIsReuse ?? DBNull.Value,
-            }).GetAwaiter().GetResult();
+            ToParameters(token));
     }
+
+    private static object ToParameters(RefreshToken token) =>
+        new
+        {
+            Id = token.Id.Value,
+            RevokedAt = (object?)token.RevokedAt ?? DBNull.Value,
+            RevokedByIp = (object?)token.RevokedByIp ?? DBNull.Value,
+            ReplacedByTokenHash = (object?)token.ReplacedByTokenHash ?? DBNull.Value,
+            RevokedReasonIsReuse = (object?)token.RevokedReasonIsReuse ?? DBNull.Value,
+        };
 
     private static RefreshToken Map(RefreshTokenRow r) =>
         RefreshToken.Rehydrate(

@@ -64,6 +64,16 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
 
     public void Revoke(string? byIp = null, bool reuseDetected = false)
     {
+        // A token can be revoked once for a legitimate reason (rotation or
+        // logout) and later offered again as a reuse signal. Preserve the
+        // original audit fields in that case; only record why reuse was flagged.
+        if (RevokedAt is not null)
+        {
+            if (reuseDetected)
+                RevokedReasonIsReuse = true;
+            return;
+        }
+
         RevokedAt = DateTime.UtcNow;
         RevokedByIp = byIp ?? "unknown";
         RevokedReasonIsReuse = reuseDetected ? true : null;

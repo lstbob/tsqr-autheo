@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 
@@ -30,11 +31,13 @@ internal sealed class FakeUserRepository : IUserRepository
 
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
-    public int SaveCount { get; private set; }
+    private int _saveCount;
+
+    public int SaveCount => Volatile.Read(ref _saveCount);
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        SaveCount++;
+        Interlocked.Increment(ref _saveCount);
         return Task.FromResult(0);
     }
 }
@@ -101,4 +104,162 @@ internal sealed class FakePasswordResetTokenRepository : IPasswordResetTokenRepo
 
         return Task.CompletedTask;
     }
+}
+
+internal sealed class FakeRefreshTokenRepository : IRefreshTokenRepository
+{
+    private readonly object _lock = new();
+    private readonly List<RefreshToken> _tokens = [];
+    private readonly TaskCompletionSource _replacementAdded =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _readCount;
+    private int _gatedReadCount;
+
+    /// <summary>
+    /// When set, the first two token-hash reads wait until both callers have
+    /// observed the same pre-rotation state. This models two concurrent
+    /// requests reading the parent before either writes.
+    /// </summary>
+    public TaskCompletionSource? InitialReadGate { get; set; }
+
+    public int AddCount { get; private set; }
+    public int RotationAttempts { get; private set; }
+
+    public Task<RefreshToken?> GetByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var token = _tokens.FirstOrDefault(t => t.Id.Value == id);
+            return Task.FromResult(token is null ? null : Clone(token));
+        }
+    }
+
+    public async Task<RefreshToken?> GetByTokenHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        RefreshToken? copy;
+        lock (_lock)
+        {
+            var token = _tokens.FirstOrDefault(t => t.TokenHash == tokenHash);
+            copy = token is null ? null : Clone(token);
+        }
+
+        await GateInitialReadAsync();
+        return copy;
+    }
+
+    public Task AddAsync(
+        RefreshToken token,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            AddCount++;
+            _tokens.Add(Clone(token));
+
+            if (_tokens.Any(t => t.ReplacedByTokenHash == token.TokenHash))
+                _replacementAdded.TrySetResult();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public async Task<bool> TryUpdateRotationAsync(
+        RefreshToken token,
+        CancellationToken cancellationToken = default)
+    {
+        bool success;
+        bool awaitReplacement;
+
+        lock (_lock)
+        {
+            RotationAttempts++;
+            var index = _tokens.FindIndex(t => t.Id.Value == token.Id.Value);
+            if (index < 0)
+                return false;
+
+            var stored = _tokens[index];
+            success = stored.RevokedAt is null &&
+                      stored.ReplacedByTokenHash is null &&
+                      stored.RevokedReasonIsReuse is null;
+            awaitReplacement = !success && stored.ReplacedByTokenHash is not null;
+
+            if (success)
+                _tokens[index] = Clone(token);
+        }
+
+        // In PostgreSQL the loser blocks on the parent row lock until the
+        // winner commits its replacement. Wait for the replacement here so the
+        // loser's family walk sees the winning child.
+        if (awaitReplacement)
+            await _replacementAdded.Task;
+
+        return success;
+    }
+
+    public Task UpdateAsync(
+        RefreshToken token,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var index = _tokens.FindIndex(t => t.Id.Value == token.Id.Value);
+            if (index >= 0)
+                _tokens[index] = Clone(token);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public IReadOnlyList<RefreshToken> Snapshot()
+    {
+        lock (_lock)
+            return _tokens.Select(Clone).ToList();
+    }
+
+    private async Task GateInitialReadAsync()
+    {
+        var gate = InitialReadGate;
+        if (gate is null)
+            return;
+
+        if (Interlocked.Increment(ref _readCount) > 2)
+            return;
+
+        if (Interlocked.Increment(ref _gatedReadCount) == 2)
+            gate.TrySetResult();
+
+        await gate.Task;
+    }
+
+    private static RefreshToken Clone(RefreshToken token) =>
+        RefreshToken.Rehydrate(
+            token.Id,
+            token.UserId,
+            token.TokenHash,
+            token.ExpiresAt,
+            token.CreatedAt,
+            token.CreatedByIp,
+            token.RevokedAt,
+            token.RevokedByIp,
+            token.ReplacedByTokenHash,
+            token.RevokedReasonIsReuse);
+}
+
+internal sealed class FakeJwtTokenService : IJwtTokenService
+{
+    private int _issued;
+
+    public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
+        User user,
+        string? createdByIp)
+    {
+        var n = Interlocked.Increment(ref _issued);
+        return ($"access-{n}", DateTime.UtcNow.AddMinutes(15), $"refresh-{n}-{Guid.NewGuid():N}");
+    }
+
+    public ClaimsPrincipal? ValidateAccessToken(string accessToken) => null;
 }

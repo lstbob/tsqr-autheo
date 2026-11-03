@@ -8,7 +8,7 @@ Authentication / authorization microservice for the TownsSquare platform.
 - Custom JWT issuance (symmetric HMAC-SHA256, issuer `tsqr-autheo`, audience `tsqr-services`)
 - Password hashing: Pbkdf2 (HMACSHA256, 100k iterations, 16-byte salt, 32-byte hash)
 - Persistence: Dapper + Npgsql against a dedicated `tsqr_autheo` PostgreSQL database
-- Refresh tokens: 32-byte random, stored as SHA256 hash, family-revocation on reuse (with the reuse reason persisted), 7-day sliding rotation
+- Refresh tokens: 32-byte random, stored as SHA256 hash, single-use rotation guarded by a conditional parent update, family-revocation on reuse (with the reuse reason and original audit fields preserved), 7-day sliding rotation
 
 ## Roles
 

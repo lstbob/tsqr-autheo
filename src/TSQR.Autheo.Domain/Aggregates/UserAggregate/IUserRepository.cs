@@ -13,5 +13,15 @@ public interface IRefreshTokenRepository
     Task<RefreshToken?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<RefreshToken?> GetByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
     Task AddAsync(RefreshToken token, CancellationToken cancellationToken = default);
-    void Update(RefreshToken token);
+
+    /// <summary>
+    /// Applies a rotation only if the persisted parent has not already been
+    /// rotated or revoked. Returns false when another request won the race.
+    /// </summary>
+    Task<bool> TryUpdateRotationAsync(RefreshToken token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Persists non-rotation state changes such as revocation/reuse markers.
+    /// </summary>
+    Task UpdateAsync(RefreshToken token, CancellationToken cancellationToken = default);
 }

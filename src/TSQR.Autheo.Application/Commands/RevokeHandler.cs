@@ -22,7 +22,7 @@ public sealed class RevokeHandler(
             return Result.Success();
 
         existing.Revoke(cmd.ClientIp);
-        refreshRepo.Update(existing);
+        await refreshRepo.UpdateAsync(existing, ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success();
     }
