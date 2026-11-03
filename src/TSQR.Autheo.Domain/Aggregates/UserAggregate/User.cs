@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 namespace TSQR.Autheo.Domain;
 
 public sealed class User : Entity<UserId>, IAggregateRoot
@@ -61,4 +63,22 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public void Deactivate() { IsActive = false; UpdatedAt = DateTime.UtcNow; }
     public void Activate() { IsActive = true; UpdatedAt = DateTime.UtcNow; }
     public void ConfirmEmail() { IsEmailConfirmed = true; UpdatedAt = DateTime.UtcNow; }
+
+    /// <summary>
+    /// Changes the login email after the new address has been verified by the
+    /// identity service. Making this method the only write path keeps email
+    /// normalized and marks it confirmed.
+    /// </summary>
+    public void ChangeEmail(string newEmail)
+    {
+        if (string.IsNullOrWhiteSpace(newEmail))
+            throw new ArgumentException("Email must be provided.", nameof(newEmail));
+
+        var normalized = newEmail.Trim().ToLowerInvariant();
+        if (normalized.Length > 200 || !MailAddress.TryCreate(normalized, out _))
+            throw new ArgumentException("A valid email address is required.", nameof(newEmail));
+
+        Email = normalized;
+        ConfirmEmail();
+    }
 }

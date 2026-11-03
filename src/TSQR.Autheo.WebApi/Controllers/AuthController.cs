@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using TSQR.Autheo.Application.Commands;
 using TSQR.Autheo.Domain;
@@ -20,9 +23,13 @@ public sealed class AuthController(
     IInteractor<RevokeCommand, Result> revoke,
     IInteractor<MeQuery, Result<UserInfo>> me,
     IInteractor<ChangePasswordCommand, Result> changePassword,
+    IInteractor<ChangeEmailCommand, Result> changeEmail,
     IInteractor<ForgotPasswordCommand, Result> forgotPassword,
-    IInteractor<ResetPasswordCommand, Result> resetPassword) : ControllerBase
+    IInteractor<ResetPasswordCommand, Result> resetPassword,
+    IConfiguration configuration) : ControllerBase
 {
+    private const string InternalApiKeyHeader = "X-Internal-Api-Key";
+
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
     [HttpPost("register")]
@@ -107,6 +114,30 @@ public sealed class AuthController(
         return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 
+    [Authorize]
+    [HttpPost("change-email")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ChangeEmail(ChangeEmailRequest req, CancellationToken ct)
+    {
+        // Only the identity service may perform this change; it has already
+        // verified ownership of the new address out of band.
+        if (!IsInternalCaller())
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
+
+        var sub = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)
+                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (sub is null || !Guid.TryParse(sub, out var uid))
+            return Unauthorized();
+
+        var result = await changeEmail.ExecuteAsync(new ChangeEmailCommand(uid, req.NewEmail), ct);
+        return result.IsSuccess ? Ok() : ToError(result.Error);
+    }
+
     [AllowAnonymous]
     [HttpPost("forgot-password")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -129,6 +160,21 @@ public sealed class AuthController(
     [AllowAnonymous]
     [HttpGet("health")]
     public IActionResult Health() => Ok(new { status = "ok", service = "tsqr-autheo", time = DateTime.UtcNow });
+
+    private bool IsInternalCaller()
+    {
+        var expected = configuration["InternalApi:Key"];
+        if (string.IsNullOrWhiteSpace(expected))
+            return false;
+
+        var provided = Request.Headers[InternalApiKeyHeader].ToString();
+        if (provided.Length != expected.Length)
+            return false;
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(provided),
+            Encoding.UTF8.GetBytes(expected));
+    }
 
     private static AuthTokenResponseDto Map(AuthTokenResponse t) =>
         new(t.AccessToken, t.RefreshToken, t.ExpiresIn, t.ExpiresAt,

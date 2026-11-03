@@ -45,7 +45,8 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     {
         uow.Connection.ExecuteAsync(
             @"UPDATE Users
-                 SET PasswordHash = @PasswordHash,
+                 SET Email = @Email,
+                     PasswordHash = @PasswordHash,
                      FullName = @FullName,
                      RoleName = @RoleName,
                      IsActive = @IsActive,
@@ -56,6 +57,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
             new
             {
                 Id = user.Id.Value,
+                user.Email,
                 user.PasswordHash,
                 user.FullName,
                 RoleName = user.Role.ToString(),

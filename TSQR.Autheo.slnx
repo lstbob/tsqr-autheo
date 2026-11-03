@@ -3,4 +3,5 @@
   <Project Path="src/TSQR.Autheo.Application/TSQR.Autheo.Application.csproj" />
   <Project Path="src/TSQR.Autheo.Infrastructure/TSQR.Autheo.Infrastructure.csproj" />
   <Project Path="src/TSQR.Autheo.WebApi/TSQR.Autheo.WebApi.csproj" />
+  <Project Path="tests/TSQR.Autheo.Tests/TSQR.Autheo.Tests.csproj" />
 </Solution>

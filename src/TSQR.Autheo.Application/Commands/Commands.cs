@@ -12,4 +12,6 @@ public record RevokeCommand(string RefreshToken, string? ClientIp);
 
 public record ChangePasswordCommand(Guid UserId, string CurrentPassword, string NewPassword);
 
+public record ChangeEmailCommand(Guid UserId, string NewEmail);
+
 public record MeQuery(Guid UserId);
