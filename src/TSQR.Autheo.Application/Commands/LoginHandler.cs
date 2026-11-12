@@ -29,16 +29,19 @@ public sealed class LoginHandler(
             return new ValidationError("Credentials", "Invalid email or password.");
 
         user.RecordLogin(DateTime.UtcNow);
-        userRepo.Update(user);
+        await userRepo.UpdateAsync(user, ct);
 
         var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
-        var refreshToken = RefreshToken.Create(
+        var refreshResult = RefreshToken.Create(
             new RefreshTokenId(Guid.NewGuid()),
             user.Id,
             HashToken(plainRefresh),
             DateTime.UtcNow.AddDays(7),
             cmd.ClientIp ?? "unknown");
-        refreshRepo.AddAsync(refreshToken, ct).GetAwaiter().GetResult();
+        if (refreshResult.IsFailure)
+            return refreshResult.Error;
+
+        await refreshRepo.AddAsync(refreshResult.Value, ct);
         await uow.SaveChangesAsync(ct);
 
         return new AuthTokenResponse(

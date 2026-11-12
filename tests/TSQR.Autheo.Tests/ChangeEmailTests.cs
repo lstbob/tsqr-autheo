@@ -75,8 +75,9 @@ public class ChangeEmailTests
     {
         var user = NewUser("old@example.com", isEmailConfirmed: false);
 
-        user.ChangeEmail(" New@Example.COM ");
+        var result = user.ChangeEmail(" New@Example.COM ");
 
+        Assert.True(result.IsSuccess);
         Assert.Equal("new@example.com", user.Email);
         Assert.True(user.IsEmailConfirmed);
     }
@@ -86,7 +87,10 @@ public class ChangeEmailTests
     {
         var user = NewUser("old@example.com");
 
-        Assert.Throws<ArgumentException>(() => user.ChangeEmail("not-an-email"));
+        var result = user.ChangeEmail("not-an-email");
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ValidationError>(result.Error);
         Assert.Equal("old@example.com", user.Email);
     }
 
@@ -97,6 +101,6 @@ public class ChangeEmailTests
             "password-hash",
             "Test User",
             RoleName.Regular,
-            isEmailConfirmed: isEmailConfirmed);
+            isEmailConfirmed: isEmailConfirmed).Value;
 
 }

@@ -1,3 +1,6 @@
+using TSQR.Common.Errors;
+using TSQR.Common.Results;
+
 namespace TSQR.Autheo.Domain;
 
 /// <summary>
@@ -21,7 +24,7 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
 
     private RefreshToken() { }
 
-    public static RefreshToken Create(
+    public static Result<RefreshToken> Create(
         RefreshTokenId id,
         UserId userId,
         string tokenHash,
@@ -29,7 +32,9 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         string createdByIp)
     {
         if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException("Token hash must be provided.", nameof(tokenHash));
+            return new ValidationError("TokenHash", "Token hash must be provided.");
+        if (expiresAt == default)
+            return new ValidationError("ExpiresAt", "Expiry time is required.");
         if (string.IsNullOrWhiteSpace(createdByIp))
             createdByIp = "unknown";
 
@@ -44,19 +49,22 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         };
     }
 
-    public RefreshToken Rotate(string newTokenHash, DateTime newExpiresAt, string? createdByIp)
+    public Result<RefreshToken> Rotate(string newTokenHash, DateTime newExpiresAt, string? createdByIp)
     {
         if (!IsActive)
-            throw new InvalidOperationException("Cannot rotate an inactive refresh token.");
+            return new ValidationError("RefreshToken", "Cannot rotate an inactive refresh token.");
 
-        var replacement = Create(
+        var createResult = Create(
             new RefreshTokenId(Guid.NewGuid()),
             UserId,
             newTokenHash,
             newExpiresAt,
             createdByIp ?? CreatedByIp);
+        if (createResult.IsFailure)
+            return createResult.Error;
 
-        ReplacedByTokenHash = newTokenHash;
+        var replacement = createResult.Value;
+        ReplacedByTokenHash = replacement.TokenHash;
         RevokedAt = DateTime.UtcNow;
         RevokedByIp = createdByIp ?? CreatedByIp;
         return replacement;
@@ -96,14 +104,17 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         string? revokedByIp,
         string? replacedByTokenHash,
         bool? revokedReasonIsReuse)
-    {
-        var token = Create(id, userId, tokenHash, expiresAt, createdByIp ?? "unknown");
-        var state = (RefreshToken)token;
-        state.CreatedAt = createdAt;
-        state.RevokedAt = revokedAt;
-        state.RevokedByIp = revokedByIp;
-        state.ReplacedByTokenHash = replacedByTokenHash;
-        state.RevokedReasonIsReuse = revokedReasonIsReuse;
-        return state;
-    }
+        => new()
+        {
+            Id = id,
+            UserId = userId,
+            TokenHash = tokenHash,
+            ExpiresAt = expiresAt,
+            CreatedAt = createdAt,
+            CreatedByIp = createdByIp ?? "unknown",
+            RevokedAt = revokedAt,
+            RevokedByIp = revokedByIp,
+            ReplacedByTokenHash = replacedByTokenHash,
+            RevokedReasonIsReuse = revokedReasonIsReuse,
+        };
 }

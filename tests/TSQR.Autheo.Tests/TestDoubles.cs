@@ -26,7 +26,10 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
-    public void Update(User user) { }
+    public Task UpdateAsync(
+        User user,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork

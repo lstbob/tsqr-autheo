@@ -44,7 +44,10 @@ public sealed class RefreshHandler(
             return new ValidationError("Credentials", "User is not active.");
 
         var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
-        var replacement = existing.Rotate(HashToken(plainRefresh), DateTime.UtcNow.AddDays(7), cmd.ClientIp);
+        var rotateResult = existing.Rotate(HashToken(plainRefresh), DateTime.UtcNow.AddDays(7), cmd.ClientIp);
+        if (rotateResult.IsFailure)
+            return rotateResult.Error;
+        var replacement = rotateResult.Value;
 
         // The conditional parent update is the optimistic lock. If another
         // request rotated this token between our read and write, we must not

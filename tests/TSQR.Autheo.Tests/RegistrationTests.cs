@@ -48,5 +48,5 @@ public class RegistrationTests
             email,
             "password-hash",
             "Existing User",
-            RoleName.Regular);
+            RoleName.Regular).Value;
 }

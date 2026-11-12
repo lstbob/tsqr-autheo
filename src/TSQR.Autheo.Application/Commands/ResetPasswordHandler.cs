@@ -25,15 +25,21 @@ public sealed class ResetPasswordHandler(
         var tokenHash = PasswordResetTokenSecret.Hash(command.Token.Trim());
         var resetToken = await tokenRepo.GetByTokenHashAsync(tokenHash, ct);
 
-        if (resetToken is null || !resetToken.IsValid)
+        if (resetToken is null)
             return new ValidationError("Token", "Invalid or expired reset token.");
+        var verifyResult = resetToken.Verify();
+        if (verifyResult.IsFailure)
+            return verifyResult.Error;
 
         var user = await userRepo.GetByIdAsync(new UserId(resetToken.UserId), ct);
         if (user is null)
             return new NotFoundError("User", "User not found.");
 
-        user.ChangePassword(passwordHasher.Hash(command.NewPassword));
-        userRepo.Update(user);
+        var changeResult = user.ChangePassword(passwordHasher.Hash(command.NewPassword));
+        if (changeResult.IsFailure)
+            return changeResult.Error;
+
+        await userRepo.UpdateAsync(user, ct);
 
         resetToken.MarkAsUsed();
         await tokenRepo.UpdateAsync(resetToken, ct);

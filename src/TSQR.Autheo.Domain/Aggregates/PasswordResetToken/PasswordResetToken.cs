@@ -1,3 +1,6 @@
+using TSQR.Common.Errors;
+using TSQR.Common.Results;
+
 namespace TSQR.Autheo.Domain;
 
 public sealed class PasswordResetToken
@@ -11,6 +14,15 @@ public sealed class PasswordResetToken
     public DateTime? UsedAt { get; private set; }
 
     public bool IsValid => !IsUsed && ExpiresAt > DateTime.UtcNow;
+
+    public Result Verify()
+    {
+        if (IsUsed)
+            return new ValidationError("Token", "Invalid or expired reset token.");
+        if (ExpiresAt <= DateTime.UtcNow)
+            return new ValidationError("Token", "Invalid or expired reset token.");
+        return Result.Success();
+    }
 
     private PasswordResetToken() { }
 
