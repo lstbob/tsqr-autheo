@@ -23,8 +23,11 @@ public sealed class ChangePasswordHandler(
         if (!hasher.Verify(cmd.CurrentPassword, user.PasswordHash))
             return new ValidationError("CurrentPassword", "Current password is incorrect.");
 
-        user.ChangePassword(hasher.Hash(cmd.NewPassword));
-        userRepo.Update(user);
+        var changeResult = user.ChangePassword(hasher.Hash(cmd.NewPassword));
+        if (changeResult.IsFailure)
+            return changeResult.Error;
+
+        await userRepo.UpdateAsync(user, ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success();
     }

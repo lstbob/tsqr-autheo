@@ -41,9 +41,9 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
             });
     }
 
-    public void Update(User user)
+    public async Task UpdateAsync(User user, CancellationToken cancellationToken = default)
     {
-        uow.Connection.ExecuteAsync(
+        await uow.Connection.ExecuteAsync(
             @"UPDATE Users
                  SET Email = @Email,
                      PasswordHash = @PasswordHash,
@@ -65,10 +65,10 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                 user.IsEmailConfirmed,
                 user.UpdatedAt,
                 LastLoginAt = (object?)user.LastLoginAt ?? DBNull.Value,
-            }).GetAwaiter().GetResult();
+            });
     }
 
-    private static User Map(UserRow r) => User.Create(
+    private static User Map(UserRow r) => User.Rehydrate(
         new UserId(r.Id),
         r.Email,
         r.PasswordHash,
@@ -77,7 +77,9 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         r.MemberId,
         r.IsActive,
         r.IsEmailConfirmed,
-        r.CreatedAt);
+        r.CreatedAt,
+        r.UpdatedAt,
+        r.LastLoginAt);
 
     public sealed record UserRow(
         Guid Id,

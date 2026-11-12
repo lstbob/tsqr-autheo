@@ -176,5 +176,5 @@ public class PasswordResetTests
             email,
             "password-hash",
             "Test User",
-            RoleName.Regular);
+            RoleName.Regular).Value;
 }

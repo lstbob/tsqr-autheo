@@ -24,8 +24,11 @@ public sealed class ChangeEmailHandler(
         if (existing is not null && existing.Id.Value != user.Id.Value)
             return new ValidationError("Email", "That email address is already in use.");
 
-        user.ChangeEmail(email);
-        userRepo.Update(user);
+        var changeResult = user.ChangeEmail(email);
+        if (changeResult.IsFailure)
+            return changeResult.Error;
+
+        await userRepo.UpdateAsync(user, ct);
         await uow.SaveChangesAsync(ct);
 
         return Result.Success();

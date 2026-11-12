@@ -13,7 +13,7 @@ public class RefreshRotationTests
             "user@example.com",
             "password-hash",
             "Test User",
-            RoleName.Regular);
+            RoleName.Regular).Value;
 
         var userRepo = new FakeUserRepository();
         userRepo.Users.Add(user);
@@ -24,7 +24,7 @@ public class RefreshRotationTests
             user.Id,
             RefreshHandler.HashToken("parent-raw"),
             DateTime.UtcNow.AddDays(7),
-            "setup");
+            "setup").Value;
         await refreshRepo.AddAsync(parent);
 
         refreshRepo.InitialReadGate = new TaskCompletionSource(

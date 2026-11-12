@@ -28,14 +28,17 @@ public sealed class RegisterHandler(
 
         // Public registration can never choose its role. Elevation is an
         // admin-only operation; every self-registered account starts Regular.
-        var user = User.Create(
+        var createResult = User.Create(
             new UserId(Guid.NewGuid()),
             email,
             hasher.Hash(cmd.Password),
             cmd.FullName.Trim(),
             RoleName.Regular,
             cmd.MemberId);
+        if (createResult.IsFailure)
+            return createResult.Error;
 
+        var user = createResult.Value;
         await userRepo.AddAsync(user, ct);
         await uow.SaveChangesAsync(ct);
 

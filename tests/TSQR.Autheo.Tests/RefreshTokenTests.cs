@@ -33,7 +33,7 @@ public class RefreshTokenTests
             new UserId(Guid.NewGuid()),
             "token-hash",
             now.AddDays(1),
-            "127.0.0.1");
+            "127.0.0.1").Value;
 
         token.Revoke("127.0.0.1");
 
@@ -49,7 +49,7 @@ public class RefreshTokenTests
             new UserId(Guid.NewGuid()),
             "token-hash",
             now.AddDays(1),
-            "127.0.0.1");
+            "127.0.0.1").Value;
 
         token.Revoke("legitimate-client");
         var originalRevokedAt = token.RevokedAt;
