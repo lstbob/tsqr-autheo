@@ -6,7 +6,7 @@ using TSQR.Common.Results;
 
 namespace TSQR.Autheo.Application.Commands;
 
-public sealed record RegisteredUser(Guid Id, string Email, string FullName, string Role, Guid? MemberId);
+public sealed record RegisteredUser(Guid Id, string Email, string FullName, string Role);
 
 public sealed class RegisterHandler(
     IUserRepository userRepo,
@@ -33,8 +33,7 @@ public sealed class RegisterHandler(
             email,
             hasher.Hash(cmd.Password),
             cmd.FullName.Trim(),
-            RoleName.Regular,
-            cmd.MemberId);
+            RoleName.Regular);
         if (createResult.IsFailure)
             return createResult.Error;
 
@@ -42,6 +41,6 @@ public sealed class RegisterHandler(
         await userRepo.AddAsync(user, ct);
         await uow.SaveChangesAsync(ct);
 
-        return new RegisteredUser(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId);
+        return new RegisteredUser(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue());
     }
 }

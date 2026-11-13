@@ -11,5 +11,4 @@ public record UserInfo(
     Guid Id,
     string Email,
     string FullName,
-    string Role,
-    Guid? MemberId);
+    string Role);

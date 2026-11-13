@@ -5,8 +5,7 @@ namespace TSQR.Autheo.WebApi.Controllers.Dtos;
 public record RegisterRequest(
     [Required, EmailAddress] string Email,
     [Required, MinLength(6)] string Password,
-    [Required] string FullName,
-    Guid? MemberId);
+    [Required] string FullName);
 
 public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 
@@ -29,6 +28,6 @@ public record AuthTokenResponseDto(
     DateTime ExpiresAt,
     UserInfoDto User);
 
-public record UserInfoDto(Guid Id, string Email, string FullName, string Role, Guid? MemberId);
+public record UserInfoDto(Guid Id, string Email, string FullName, string Role);
 
-public record RegisteredUserDto(Guid Id, string Email, string FullName, string Role, Guid? MemberId);
+public record RegisteredUserDto(Guid Id, string Email, string FullName, string Role);

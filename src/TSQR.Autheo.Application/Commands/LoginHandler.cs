@@ -47,7 +47,7 @@ public sealed class LoginHandler(
         return new AuthTokenResponse(
             accessToken, plainRefresh,
             (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
-            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId));
+            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue()));
     }
 
     public static string HashToken(string token) =>

@@ -14,6 +14,10 @@ Authentication / authorization microservice for the TownsSquare platform.
 
 The JWT `role` claim carries one of: `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. These map to `TSQR.ToolLibrary`'s `MembershipType` enum names so tool-lib's `[Authorize(Roles=...)]` policies accept the same tokens.
 
+The cross-service identity contract is documented in
+[docs/JWT-CONTRACT.md](docs/JWT-CONTRACT.md). `sub` is the canonical user
+identity; the retired `mbr` claim is not emitted or consumed.
+
 ## Endpoints
 
 All under `/api/auth`:
@@ -51,7 +55,7 @@ Environment variables:
 
 ## Seeded admin
 
-An admin user is seeded via `infra/init.sql`:
+An admin user is seeded by `tsqr-deploy/infra/03-autheo.sql`:
 
 - Email: `admin@townssquare.local`
 - Password: `ChangeMe!123`

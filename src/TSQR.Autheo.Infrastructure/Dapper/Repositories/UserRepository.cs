@@ -7,7 +7,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByIdAsync(UserId id, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, MemberId, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Id = @Id",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Id = @Id",
             new { Id = id.Value });
         return row is null ? null : Map(row);
     }
@@ -15,7 +15,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, MemberId, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Email = @Email",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Email = @Email",
             new { Email = email });
         return row is null ? null : Map(row);
     }
@@ -23,8 +23,8 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task AddAsync(User user, CancellationToken cancellationToken = default)
     {
         await uow.Connection.ExecuteAsync(
-            @"INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, MemberId, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt)
-              VALUES (@Id, @Email, @PasswordHash, @FullName, @RoleName, @MemberId, @IsActive, @IsEmailConfirmed, @CreatedAt, @UpdatedAt, @LastLoginAt)",
+            @"INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt)
+              VALUES (@Id, @Email, @PasswordHash, @FullName, @RoleName, @IsActive, @IsEmailConfirmed, @CreatedAt, @UpdatedAt, @LastLoginAt)",
             new
             {
                 Id = user.Id.Value,
@@ -32,7 +32,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                 user.PasswordHash,
                 user.FullName,
                 RoleName = user.Role.ToString(),
-                MemberId = (object?)user.MemberId ?? DBNull.Value,
                 user.IsActive,
                 user.IsEmailConfirmed,
                 user.CreatedAt,
@@ -74,7 +73,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         r.PasswordHash,
         r.FullName,
         Enum.Parse<RoleName>(r.RoleName),
-        r.MemberId,
         r.IsActive,
         r.IsEmailConfirmed,
         r.CreatedAt,
@@ -87,7 +85,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         string PasswordHash,
         string FullName,
         string RoleName,
-        Guid? MemberId,
         bool IsActive,
         bool IsEmailConfirmed,
         DateTime CreatedAt,
