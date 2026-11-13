@@ -68,7 +68,7 @@ public sealed class RefreshHandler(
         return new AuthTokenResponse(
             accessToken, plainRefresh,
             (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
-            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId));
+            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue()));
     }
 
     private static async Task<Result<AuthTokenResponse>> RejectReuseAsync(

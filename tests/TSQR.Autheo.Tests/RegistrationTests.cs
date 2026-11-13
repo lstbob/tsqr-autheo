@@ -13,7 +13,7 @@ public class RegistrationTests
         var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
 
         var result = await handler.ExecuteAsync(
-            new RegisterCommand("New@Example.COM", "secret1", " New User ", null));
+            new RegisterCommand("New@Example.COM", "secret1", " New User "));
 
         Assert.True(result.IsSuccess);
         Assert.Equal("new@example.com", result.Value.Email);
@@ -35,7 +35,7 @@ public class RegistrationTests
         var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
 
         var result = await handler.ExecuteAsync(
-            new RegisterCommand("TAKEN@example.com", "secret1", "New User", null));
+            new RegisterCommand("TAKEN@example.com", "secret1", "New User"));
 
         Assert.True(result.IsFailure);
         Assert.Single(repo.Users);

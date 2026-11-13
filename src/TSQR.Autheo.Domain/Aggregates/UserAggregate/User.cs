@@ -10,7 +10,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public string PasswordHash { get; private set; } = string.Empty;
     public string FullName { get; private set; } = string.Empty;
     public RoleName Role { get; private set; }
-    public Guid? MemberId { get; private set; }
     public bool IsActive { get; private set; }
     public bool IsEmailConfirmed { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -25,7 +24,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         string passwordHash,
         string fullName,
         RoleName role,
-        Guid? memberId = null,
         bool isActive = true,
         bool isEmailConfirmed = true,
         DateTime? createdAt = null)
@@ -50,7 +48,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             PasswordHash = passwordHash,
             FullName = fullName,
             Role = role,
-            MemberId = memberId,
             IsActive = isActive,
             IsEmailConfirmed = isEmailConfirmed,
             CreatedAt = createdAt ?? now,
@@ -70,7 +67,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         string passwordHash,
         string fullName,
         RoleName role,
-        Guid? memberId,
         bool isActive,
         bool isEmailConfirmed,
         DateTime createdAt,
@@ -83,7 +79,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             PasswordHash = passwordHash,
             FullName = fullName,
             Role = role,
-            MemberId = memberId,
             IsActive = isActive,
             IsEmailConfirmed = isEmailConfirmed,
             CreatedAt = createdAt,

@@ -51,7 +51,6 @@ public class DomainValidationTests
             "password-hash",
             "Test User",
             RoleName.Regular,
-            null,
             true,
             true,
             createdAt,

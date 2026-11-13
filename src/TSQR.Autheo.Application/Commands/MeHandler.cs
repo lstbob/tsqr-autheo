@@ -13,6 +13,6 @@ public sealed class MeHandler(IUserRepository userRepo)
         var user = await userRepo.GetByIdAsync(new UserId(query.UserId), ct);
         if (user is null)
             return new NotFoundError("UserNotFound", "User not found.");
-        return new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue(), user.MemberId);
+        return new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue());
     }
 }

@@ -37,12 +37,12 @@ public sealed class AuthController(
     public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
     {
         var result = await register.ExecuteAsync(
-            new RegisterCommand(req.Email, req.Password, req.FullName, req.MemberId),
+            new RegisterCommand(req.Email, req.Password, req.FullName),
             ct);
 
         return result.IsSuccess
             ? Ok(new RegisteredUserDto(
-                result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role, result.Value.MemberId))
+                result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role))
             : ToError(result.Error);
     }
 
@@ -88,7 +88,7 @@ public sealed class AuthController(
 
         var result = await me.ExecuteAsync(new MeQuery(uid), ct);
         return result.IsSuccess
-            ? Ok(new UserInfoDto(result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role, result.Value.MemberId))
+            ? Ok(new UserInfoDto(result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role))
             : ToError(result.Error);
     }
 
@@ -172,7 +172,7 @@ public sealed class AuthController(
 
     private static AuthTokenResponseDto Map(AuthTokenResponse t) =>
         new(t.AccessToken, t.RefreshToken, t.ExpiresIn, t.ExpiresAt,
-            new UserInfoDto(t.User.Id, t.User.Email, t.User.FullName, t.User.Role, t.User.MemberId));
+            new UserInfoDto(t.User.Id, t.User.Email, t.User.FullName, t.User.Role));
 
     private IActionResult ToError(Error err) => err switch
     {
