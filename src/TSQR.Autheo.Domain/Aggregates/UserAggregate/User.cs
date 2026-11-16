@@ -15,6 +15,7 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
+    public long RowVersion { get; private set; }
 
     private User() { }
 
@@ -71,7 +72,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         bool isEmailConfirmed,
         DateTime createdAt,
         DateTime updatedAt,
-        DateTime? lastLoginAt)
+        DateTime? lastLoginAt,
+        long rowVersion = 0)
         => new()
         {
             Id = id,
@@ -84,7 +86,10 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             LastLoginAt = lastLoginAt,
+            RowVersion = rowVersion,
         };
+
+    public void SetRowVersion(long rowVersion) => RowVersion = rowVersion;
 
     public void RecordLogin(DateTime at) => LastLoginAt = at;
 

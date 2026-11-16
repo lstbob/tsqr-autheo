@@ -55,11 +55,13 @@ public class DomainValidationTests
             true,
             createdAt,
             updatedAt,
-            lastLoginAt);
+            lastLoginAt,
+            42);
 
         Assert.Equal(createdAt, user.CreatedAt);
         Assert.Equal(updatedAt, user.UpdatedAt);
         Assert.Equal(lastLoginAt, user.LastLoginAt);
+        Assert.Equal(42, user.RowVersion);
     }
 
     [Fact]

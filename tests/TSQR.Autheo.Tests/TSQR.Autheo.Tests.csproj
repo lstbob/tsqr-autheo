@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\TSQR.Autheo.Domain\TSQR.Autheo.Domain.csproj" />
     <ProjectReference Include="..\..\src\TSQR.Autheo.Application\TSQR.Autheo.Application.csproj" />
+    <ProjectReference Include="..\..\src\TSQR.Autheo.Infrastructure\TSQR.Autheo.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

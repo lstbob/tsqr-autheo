@@ -66,7 +66,7 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
         RefreshToken token,
         CancellationToken cancellationToken = default)
     {
-        await uow.Connection.ExecuteAsync(
+        var affected = await uow.Connection.ExecuteAsync(
             @"UPDATE RefreshTokens
                  SET RevokedAt = @RevokedAt,
                      RevokedByIp = @RevokedByIp,
@@ -74,6 +74,9 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
                      RevokedReasonIsReuse = @RevokedReasonIsReuse
                WHERE Id = @Id",
             ToParameters(token));
+
+        if (affected == 0)
+            throw new ConcurrencyConflictException("RefreshTokens");
     }
 
     private static object ToParameters(RefreshToken token) =>

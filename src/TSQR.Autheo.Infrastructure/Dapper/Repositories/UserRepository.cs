@@ -7,7 +7,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByIdAsync(UserId id, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Id = @Id",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, xmin::text::bigint AS RowVersion FROM Users WHERE Id = @Id",
             new { Id = id.Value });
         return row is null ? null : Map(row);
     }
@@ -15,7 +15,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt FROM Users WHERE Email = @Email",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, xmin::text::bigint AS RowVersion FROM Users WHERE Email = @Email",
             new { Email = email });
         return row is null ? null : Map(row);
     }
@@ -42,7 +42,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
 
     public async Task UpdateAsync(User user, CancellationToken cancellationToken = default)
     {
-        await uow.Connection.ExecuteAsync(
+        var newRowVersion = await uow.Connection.ExecuteScalarAsync<long?>(
             @"UPDATE Users
                  SET Email = @Email,
                      PasswordHash = @PasswordHash,
@@ -52,7 +52,9 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                      IsEmailConfirmed = @IsEmailConfirmed,
                      UpdatedAt = @UpdatedAt,
                      LastLoginAt = @LastLoginAt
-               WHERE Id = @Id",
+               WHERE Id = @Id
+                 AND xmin::text::bigint = @RowVersion
+             RETURNING xmin::text::bigint",
             new
             {
                 Id = user.Id.Value,
@@ -64,7 +66,13 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                 user.IsEmailConfirmed,
                 user.UpdatedAt,
                 LastLoginAt = (object?)user.LastLoginAt ?? DBNull.Value,
+                user.RowVersion,
             });
+
+        if (newRowVersion is null)
+            throw new ConcurrencyConflictException("Users");
+
+        user.SetRowVersion(newRowVersion.Value);
     }
 
     private static User Map(UserRow r) => User.Rehydrate(
@@ -77,7 +85,8 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         r.IsEmailConfirmed,
         r.CreatedAt,
         r.UpdatedAt,
-        r.LastLoginAt);
+        r.LastLoginAt,
+        r.RowVersion);
 
     public sealed record UserRow(
         Guid Id,
@@ -89,5 +98,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         bool IsEmailConfirmed,
         DateTime CreatedAt,
         DateTime UpdatedAt,
-        DateTime? LastLoginAt);
+        DateTime? LastLoginAt,
+        long RowVersion);
 }
