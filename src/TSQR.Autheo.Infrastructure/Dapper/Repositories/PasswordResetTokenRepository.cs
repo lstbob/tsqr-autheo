@@ -34,9 +34,12 @@ public sealed class PasswordResetTokenRepository(ISqlUnitOfWork uow) : IPassword
 
     public async Task UpdateAsync(PasswordResetToken token, CancellationToken ct = default)
     {
-        await uow.Connection.ExecuteAsync(
+        var affected = await uow.Connection.ExecuteAsync(
             "UPDATE PasswordResetTokens SET IsUsed = @IsUsed, UsedAt = @UsedAt WHERE Id = @Id",
             new { token.Id, token.IsUsed, token.UsedAt });
+
+        if (affected == 0)
+            throw new ConcurrencyConflictException("PasswordResetTokens");
     }
 
     public async Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default)
