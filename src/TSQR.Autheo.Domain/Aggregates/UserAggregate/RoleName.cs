@@ -17,10 +17,9 @@ public enum RoleName
 
 public static class RoleNameExtensions
 {
-    /// <summary>String used as the JWT <c>role</c> claim value. The tool-lib's
-    /// <c>[Authorize(Roles=...)]</c> policies match case-insensitively against
-    /// these names, which mirror the ToolLibrary <c>MembershipType</c> enum
-    /// names exactly.</summary>
+    /// <summary>String used as the JWT <c>role</c> claim value. These names
+    /// mirror the ToolLibrary <c>MembershipType</c> enum names and are resolved
+    /// to permission claims by <c>TSQR.Common.Authorization.RolePermissions</c>.</summary>
     public static string ToClaimValue(this RoleName role) => role switch
     {
         RoleName.Regular => "Regular",
