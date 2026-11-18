@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
+using TSQR.Common.Authorization;
 
 namespace TSQR.Autheo.Tests;
 
@@ -38,5 +39,11 @@ public class JwtTokenContractTests
         Assert.Contains(
             jwt.Claims,
             c => c.Type == "role" && c.Value == "Regular");
+        Assert.Contains(
+            jwt.Claims,
+            c => c.Type == "permission" && c.Value == Permissions.ReservationsSelfService);
+        Assert.DoesNotContain(
+            jwt.Claims,
+            c => c.Type == "permission" && c.Value == Permissions.ToolsManage);
     }
 }

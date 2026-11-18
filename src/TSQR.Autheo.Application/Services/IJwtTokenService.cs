@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using TSQR.Autheo.Domain;
+using TSQR.Common.Authorization;
 
 namespace TSQR.Autheo.Application.Services;
 
@@ -35,15 +36,18 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
         var expiresAt = DateTime.UtcNow.AddMinutes(_opts.AccessTokenExpirationMinutes);
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_opts.Key));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var claims = new[]
+        var role = user.Role.ToClaimValue();
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.Value.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(JwtRegisteredClaimNames.Name, user.FullName),
-            new Claim(ClaimTypes.Role, user.Role.ToClaimValue()),
-            new Claim("role", user.Role.ToClaimValue()),
+            new Claim(ClaimTypes.Role, role),
+            new Claim("role", role),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         };
+        claims.AddRange(RolePermissions.ForRole(role)
+            .Select(permission => new Claim("permission", permission)));
         var token = new JwtSecurityToken(
             issuer: _opts.Issuer,
             audience: _opts.Audience,
