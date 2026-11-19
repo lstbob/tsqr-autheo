@@ -13,6 +13,7 @@ public sealed class LoginHandler(
     IRefreshTokenRepository refreshRepo,
     IPasswordHasher hasher,
     IJwtTokenService jwt,
+    ICommunityResolver communityResolver,
     IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
 {
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(LoginCommand cmd, CancellationToken ct = default)
@@ -31,7 +32,9 @@ public sealed class LoginHandler(
         user.RecordLogin(DateTime.UtcNow);
         await userRepo.UpdateAsync(user, ct);
 
-        var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
+        var communityId = await communityResolver.ResolveCommunityIdAsync(user.Id.Value, ct);
+        var (accessToken, expiresAt, plainRefresh) =
+            jwt.IssueAccessToken(user, communityId, cmd.ClientIp);
         var refreshResult = RefreshToken.Create(
             new RefreshTokenId(Guid.NewGuid()),
             user.Id,

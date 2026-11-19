@@ -12,6 +12,7 @@ public sealed class RefreshHandler(
     IUserRepository userRepo,
     IRefreshTokenRepository refreshRepo,
     IJwtTokenService jwt,
+    ICommunityResolver communityResolver,
     IUnitOfWork uow) : IInteractor<RefreshCommand, Result<AuthTokenResponse>>
 {
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(RefreshCommand cmd, CancellationToken ct = default)
@@ -43,7 +44,9 @@ public sealed class RefreshHandler(
         if (user is null || !user.IsActive)
             return new ValidationError("Credentials", "User is not active.");
 
-        var (accessToken, expiresAt, plainRefresh) = jwt.IssueAccessToken(user, cmd.ClientIp);
+        var communityId = await communityResolver.ResolveCommunityIdAsync(user.Id.Value, ct);
+        var (accessToken, expiresAt, plainRefresh) =
+            jwt.IssueAccessToken(user, communityId, cmd.ClientIp);
         var rotateResult = existing.Rotate(HashToken(plainRefresh), DateTime.UtcNow.AddDays(7), cmd.ClientIp);
         if (rotateResult.IsFailure)
             return rotateResult.Error;
