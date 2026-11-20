@@ -23,8 +23,26 @@ identifiers. They are not auth identities and must not be assumed to match
 | `email` | yes | Login email address. |
 | `name` | yes | Display name. |
 | `role` / `ClaimTypes.Role` | yes | One of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
+| `community_id` | no | Active community for an authenticated member. Omitted when the subject is not linked to a tool-library member. |
 | `jti` | yes | Unique token id. |
 | `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. |
+
+## Community claim
+
+`tsqr-autheo` resolves `community_id` at login and refresh by calling the
+tool-library's internal `GET /internal/members/community?subject={sub}`
+endpoint. The tool library is the source of truth: it joins
+`MemberAccounts.AuthSubject` to `Members.CommunityId`.
+
+The lookup is authenticated with the shared `X-Internal-Api-Key` header and is
+not exposed through the public gateway. If the lookup fails or the subject is
+not linked to a member, the token is still issued without `community_id`;
+tenant-scoped services must reject such tokens with `403` rather than falling
+back to a default community.
+
+Do not trust a client-supplied community ID. Downstream services must derive the
+active tenant from this signed claim (or an equivalent server-side lookup) and
+must never default a missing claim to community `1`.
 
 ## Retired `mbr` claim
 

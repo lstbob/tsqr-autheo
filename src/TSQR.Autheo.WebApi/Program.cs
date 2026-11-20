@@ -17,6 +17,22 @@ builder.AddTsqrApiDefaults(options =>
     options.ServiceName = "tsqr-autheo";
 });
 
+builder.Services.Configure<ToolLibraryOptions>(
+    builder.Configuration.GetSection("ToolLibrary"));
+builder.Services.PostConfigure<ToolLibraryOptions>(options =>
+{
+    if (string.IsNullOrWhiteSpace(options.InternalApiKey))
+        options.InternalApiKey = builder.Configuration["InternalApi:Key"] ?? string.Empty;
+});
+builder.Services.AddHttpClient<ICommunityResolver, ToolLibraryCommunityResolver>(client =>
+{
+    var baseUrl = builder.Configuration["ToolLibrary:BaseUrl"];
+    if (!string.IsNullOrWhiteSpace(baseUrl))
+        client.BaseAddress = new Uri(baseUrl);
+
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
+
 builder.Services.AddAutheoApplication();
 
 var connectionString =

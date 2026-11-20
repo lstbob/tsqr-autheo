@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,7 +21,11 @@ public sealed class JwtOptions
 
 public interface IJwtTokenService
 {
-    (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(User user, string? createdByIp);
+    (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
+        User user,
+        int? communityId,
+        string? createdByIp);
+
     ClaimsPrincipal? ValidateAccessToken(string accessToken);
 }
 
@@ -28,7 +33,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 {
     private readonly JwtOptions _opts = options.Value;
 
-    public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(User user, string? createdByIp)
+    public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
+        User user,
+        int? communityId,
+        string? createdByIp)
     {
         if (string.IsNullOrWhiteSpace(_opts.Key) || _opts.Key.Length < 32)
             throw new InvalidOperationException("JWT signing key must be configured and at least 32 characters.");
@@ -46,6 +54,12 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
             new Claim("role", role),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         };
+        if (communityId is > 0)
+        {
+            claims.Add(new Claim(
+                "community_id",
+                communityId.Value.ToString(CultureInfo.InvariantCulture)));
+        }
         claims.AddRange(RolePermissions.ForRole(role)
             .Select(permission => new Claim("permission", permission)));
         var token = new JwtSecurityToken(

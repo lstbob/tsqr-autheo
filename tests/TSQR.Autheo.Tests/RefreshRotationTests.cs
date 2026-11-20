@@ -34,6 +34,7 @@ public class RefreshRotationTests
             userRepo,
             refreshRepo,
             new FakeJwtTokenService(),
+            new FakeCommunityResolver { CommunityId = 1 },
             new FakeUnitOfWork());
 
         var results = await Task.WhenAll(

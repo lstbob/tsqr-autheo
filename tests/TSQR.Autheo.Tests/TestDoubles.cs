@@ -252,14 +252,32 @@ internal sealed class FakeRefreshTokenRepository : IRefreshTokenRepository
             token.RevokedReasonIsReuse);
 }
 
+internal sealed class FakeCommunityResolver : ICommunityResolver
+{
+    public int? CommunityId { get; set; }
+    public List<Guid> RequestedUserIds { get; } = [];
+
+    public Task<int?> ResolveCommunityIdAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        RequestedUserIds.Add(userId);
+        return Task.FromResult(CommunityId);
+    }
+}
+
 internal sealed class FakeJwtTokenService : IJwtTokenService
 {
     private int _issued;
 
+    public int? LastCommunityId { get; private set; }
+
     public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
         User user,
+        int? communityId,
         string? createdByIp)
     {
+        LastCommunityId = communityId;
         var n = Interlocked.Increment(ref _issued);
         return ($"access-{n}", DateTime.UtcNow.AddMinutes(15), $"refresh-{n}-{Guid.NewGuid():N}");
     }
