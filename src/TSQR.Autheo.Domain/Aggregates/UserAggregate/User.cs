@@ -15,9 +15,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
-    public long RowVersion { get; private set; }
 
-    private User() { }
+    private User(UserId id) : base(id) { }
 
     public static Result<User> Create(
         UserId id,
@@ -42,9 +41,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             return new ValidationError("Role", "Unknown role.");
 
         var now = DateTime.UtcNow;
-        return new User
+        return new User(id)
         {
-            Id = id,
             Email = email,
             PasswordHash = passwordHash,
             FullName = fullName,
@@ -74,9 +72,9 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         DateTime updatedAt,
         DateTime? lastLoginAt,
         long rowVersion = 0)
-        => new()
+    {
+        var user = new User(id)
         {
-            Id = id,
             Email = email,
             PasswordHash = passwordHash,
             FullName = fullName,
@@ -86,10 +84,10 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             LastLoginAt = lastLoginAt,
-            RowVersion = rowVersion,
         };
-
-    public void SetRowVersion(long rowVersion) => RowVersion = rowVersion;
+        user.SetRowVersion(rowVersion);
+        return user;
+    }
 
     public void RecordLogin(DateTime at) => LastLoginAt = at;
 

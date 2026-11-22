@@ -22,7 +22,7 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
     public bool IsActive => RevokedAt is null && ExpiresAt > DateTime.UtcNow;
     public bool IsExpired => ExpiresAt <= DateTime.UtcNow;
 
-    private RefreshToken() { }
+    private RefreshToken(RefreshTokenId id) : base(id) { }
 
     public static Result<RefreshToken> Create(
         RefreshTokenId id,
@@ -38,9 +38,8 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         if (string.IsNullOrWhiteSpace(createdByIp))
             createdByIp = "unknown";
 
-        return new RefreshToken
+        return new RefreshToken(id)
         {
-            Id = id,
             UserId = userId,
             TokenHash = tokenHash,
             ExpiresAt = expiresAt,
@@ -104,9 +103,8 @@ public sealed class RefreshToken : Entity<RefreshTokenId>, IAggregateRoot
         string? revokedByIp,
         string? replacedByTokenHash,
         bool? revokedReasonIsReuse)
-        => new()
+        => new(id)
         {
-            Id = id,
             UserId = userId,
             TokenHash = tokenHash,
             ExpiresAt = expiresAt,
