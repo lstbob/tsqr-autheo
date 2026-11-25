@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using TSQR.Autheo.Application;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
@@ -5,6 +6,7 @@ using TSQR.Autheo.Infrastructure.Dapper;
 using TSQR.Autheo.Infrastructure.Dapper.Repositories;
 using TSQR.Autheo.Infrastructure.Options;
 using TSQR.Autheo.Infrastructure.Services;
+using TSQR.Autheo.WebApi.RateLimiting;
 using TSQR.Common.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +18,16 @@ builder.AddTsqrApiDefaults(options =>
 {
     options.ServiceName = "tsqr-autheo";
 });
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // The API is only exposed through the gateway on the private Docker network.
+    // Trust its forwarded headers so per-IP limits use the real client address.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+builder.Services.AddRateLimiter(AuthRateLimitPolicies.Configure);
 
 builder.Services.Configure<ToolLibraryOptions>(
     builder.Configuration.GetSection("ToolLibrary"));
@@ -54,5 +66,6 @@ else
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseTsqrApiDefaults();
 app.Run();
