@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Commands;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
@@ -15,7 +16,8 @@ public static class DependencyInjection
         // JwtOptions is bound from configuration (IOptions<JwtOptions>) in the
         // WebApi Program.cs — registering it here would override the configured
         // values with empty defaults.
-        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
 
         services.AddScoped<IInteractor<RegisterCommand, Result<RegisteredUser>>, RegisterHandler>();
         services.AddScoped<IInteractor<LoginCommand, Result<AuthTokenResponse>>, LoginHandler>();

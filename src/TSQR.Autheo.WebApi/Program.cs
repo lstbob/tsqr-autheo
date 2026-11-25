@@ -13,6 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
 builder.Services.Configure<JwtOptions>(jwtSection);
+builder.Services.AddOptions<JwtOptions>().ValidateOnStart();
 
 builder.AddTsqrApiDefaults(options =>
 {
