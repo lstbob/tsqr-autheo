@@ -1,8 +1,30 @@
 # JWT Identity Contract
 
-`tsqr-autheo` is the only issuer of access tokens. All TSQR services validate
-tokens with the same symmetric key, issuer (`tsqr-autheo`), and audience
-(`tsqr-services`).
+`tsqr-autheo` is the only issuer of access tokens. Access tokens are signed with
+RS256. Autheo holds the RSA private key; every other service validates with the
+matching public key, issuer (`tsqr-autheo`), and audience (`tsqr-services`).
+
+The signing key id is published in the JWT `kid` header. Verifiers must only
+accept tokens whose `kid` matches the configured active key. The legacy shared
+symmetric key remains supported during the rollout window, but it is removed
+from verifier configuration once all services are on RS256.
+
+## Signing configuration
+
+| Service | Configuration |
+|---|---|
+| `tsqr-autheo` | `Jwt__PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt__PrivateKeyPath`, plus `Jwt__KeyId` |
+| all verifiers | `Jwt__PublicKeyBase64` (base64-encoded SPKI PEM) or `Jwt__PublicKeyPath`, plus `Jwt__KeyId` |
+
+The private key must never be mounted into a verifier. RSA keys must be at least
+2048 bits. Base64 values are the base64 encoding of the PEM text, not DER:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
+openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
+base64 -w0 jwt-private.pem > jwt-private.b64
+base64 -w0 jwt-public.pem > jwt-public.b64
+```
 
 ## Canonical identity
 
