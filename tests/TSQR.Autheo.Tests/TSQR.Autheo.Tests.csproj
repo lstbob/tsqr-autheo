@@ -22,6 +22,11 @@
     <ProjectReference Include="..\..\src\TSQR.Autheo.Domain\TSQR.Autheo.Domain.csproj" />
     <ProjectReference Include="..\..\src\TSQR.Autheo.Application\TSQR.Autheo.Application.csproj" />
     <ProjectReference Include="..\..\src\TSQR.Autheo.Infrastructure\TSQR.Autheo.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TSQR.Autheo.WebApi\TSQR.Autheo.WebApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
 </Project>

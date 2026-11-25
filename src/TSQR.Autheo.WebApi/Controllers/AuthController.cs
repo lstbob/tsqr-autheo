@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using TSQR.Autheo.Application.Commands;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
+using TSQR.Autheo.WebApi.RateLimiting;
 using TSQR.Common.Errors;
 using TSQR.Common.Interactors;
 using TSQR.Common.Results;
@@ -32,6 +34,7 @@ public sealed class AuthController(
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimitPolicies.Register)]
     [ProducesResponseType(typeof(RegisteredUserDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
@@ -48,6 +51,7 @@ public sealed class AuthController(
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     [ProducesResponseType(typeof(AuthTokenResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Login(LoginRequest req, CancellationToken ct)
@@ -134,6 +138,7 @@ public sealed class AuthController(
 
     [AllowAnonymous]
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(AuthRateLimitPolicies.ForgotPassword)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req, CancellationToken ct)
     {
