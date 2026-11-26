@@ -35,11 +35,12 @@ internal static class JwtKeyMaterial
             new SigningCredentials(symmetricKey, SecurityAlgorithms.HmacSha256),
             CreateValidationParameters(
                 options,
-                symmetricKey,
-                keyId: null,
-                SecurityAlgorithms.HmacSha256),
+                [symmetricKey],
+                SecurityAlgorithms.HmacSha256,
+                requireKeyId: false),
             privateRsa: null,
-            publicRsa: null);
+            publicRsas: [],
+            jwks: []);
     }
 
     private static JwtSigningMaterial CreateRsaMaterial(
@@ -47,59 +48,185 @@ internal static class JwtKeyMaterial
         string privatePem)
     {
         var privateRsa = ImportRsa(privatePem, "JWT private key", requirePrivate: true);
-        RSA? publicRsa = null;
+        var publicRsas = new List<RSA>();
 
         try
         {
-            var publicPem = ResolvePem(
-                options.PublicKey,
-                options.PublicKeyBase64,
-                options.PublicKeyPath,
-                "JWT public key");
-
-            if (publicPem is not null)
-            {
-                if (publicPem.Contains("PRIVATE KEY", StringComparison.Ordinal))
-                    throw new InvalidOperationException(
-                        "Jwt:PublicKey must contain a public key, not a private key.");
-
-                publicRsa = ImportRsa(publicPem, "JWT public key", requirePrivate: false);
-                EnsurePublicKeyMatches(privateRsa, publicRsa);
-            }
-            else
-            {
-                publicRsa = RSA.Create();
-                publicRsa.ImportParameters(privateRsa.ExportParameters(includePrivateParameters: false));
-            }
-
-            var keyId = string.IsNullOrWhiteSpace(options.KeyId)
+            var activeKeyId = string.IsNullOrWhiteSpace(options.KeyId)
                 ? JwtOptions.DefaultKeyId
-                : options.KeyId;
-            var signingKey = new RsaSecurityKey(privateRsa) { KeyId = keyId };
-            var validationKey = new RsaSecurityKey(publicRsa) { KeyId = keyId };
+                : options.KeyId.Trim();
+
+            var keyRing = ResolveKeyRing(
+                options,
+                privateRsa,
+                activeKeyId,
+                publicRsas);
+
+            if (!keyRing.TryGetValue(activeKeyId, out var activePublicKey))
+            {
+                throw new InvalidOperationException(
+                    $"Jwt:KeyId '{activeKeyId}' must be present in Jwt:PublicKeys.");
+            }
+
+            EnsurePublicKeyMatches(privateRsa, activePublicKey);
+
+            var signingKey = new RsaSecurityKey(privateRsa) { KeyId = activeKeyId };
+            var orderedRing = keyRing
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .ToArray();
+            var validationKeys = orderedRing
+                .Select(pair => (SecurityKey)new RsaSecurityKey(pair.Value) { KeyId = pair.Key })
+                .ToArray();
+            var jwks = orderedRing
+                .Select(pair => CreateJwksKey(pair.Key, pair.Value))
+                .ToArray();
+
             return new JwtSigningMaterial(
                 new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256),
                 CreateValidationParameters(
                     options,
-                    validationKey,
-                    keyId,
-                    SecurityAlgorithms.RsaSha256),
+                    validationKeys,
+                    SecurityAlgorithms.RsaSha256,
+                    requireKeyId: true),
                 privateRsa,
-                publicRsa);
+                publicRsas,
+                jwks);
         }
         catch
         {
             privateRsa.Dispose();
-            publicRsa?.Dispose();
+            foreach (var publicRsa in publicRsas)
+                publicRsa.Dispose();
+            throw;
+        }
+    }
+
+    private static IReadOnlyDictionary<string, RSA> ResolveKeyRing(
+        JwtOptions options,
+        RSA privateRsa,
+        string activeKeyId,
+        List<RSA> publicRsas)
+    {
+        if (!string.IsNullOrWhiteSpace(options.PublicKeys))
+        {
+            var keyRing = ParsePublicKeyRing(options.PublicKeys);
+            foreach (var rsa in keyRing.Values)
+                publicRsas.Add(rsa);
+
+            // The single PublicKey settings remain the compatibility path. When
+            // both are configured, the single key must describe the active key
+            // in the ring so a stale value cannot silently disagree with JWKS.
+            var singlePublicPem = ResolvePem(
+                options.PublicKey,
+                options.PublicKeyBase64,
+                options.PublicKeyPath,
+                "JWT public key");
+            if (singlePublicPem is not null)
+            {
+                var singlePublicRsa = ImportPublicRsa(singlePublicPem, "JWT public key");
+                publicRsas.Add(singlePublicRsa);
+                if (keyRing.TryGetValue(activeKeyId, out var activePublicKey)
+                    && !PublicKeysMatch(activePublicKey, singlePublicRsa))
+                {
+                    throw new InvalidOperationException(
+                        "JWT public key does not match the active key in Jwt:PublicKeys.");
+                }
+            }
+
+            return keyRing;
+        }
+
+        var publicPem = ResolvePem(
+            options.PublicKey,
+            options.PublicKeyBase64,
+            options.PublicKeyPath,
+            "JWT public key");
+
+        RSA publicRsa;
+        if (publicPem is not null)
+        {
+            publicRsa = ImportPublicRsa(publicPem, "JWT public key");
+        }
+        else
+        {
+            publicRsa = RSA.Create();
+            publicRsa.ImportParameters(privateRsa.ExportParameters(includePrivateParameters: false));
+        }
+
+        publicRsas.Add(publicRsa);
+        return new Dictionary<string, RSA>(StringComparer.Ordinal)
+        {
+            [activeKeyId] = publicRsa,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, RSA> ParsePublicKeyRing(string value)
+    {
+        var keyRing = new Dictionary<string, RSA>(StringComparer.Ordinal);
+
+        try
+        {
+            foreach (var entry in value.Split(
+                         ';',
+                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var separator = entry.IndexOf('=');
+                if (separator <= 0 || separator == entry.Length - 1)
+                {
+                    throw new InvalidOperationException(
+                        "Jwt:PublicKeys entries must use the format 'kid=base64Pem' separated by semicolons.");
+                }
+
+                var kid = entry[..separator].Trim();
+                var encodedPem = entry[(separator + 1)..].Trim();
+                if (kid.Length == 0 || encodedPem.Length == 0)
+                {
+                    throw new InvalidOperationException(
+                        "Jwt:PublicKeys entries must include a non-empty key id and base64 PEM value.");
+                }
+
+                if (keyRing.ContainsKey(kid))
+                {
+                    throw new InvalidOperationException(
+                        $"Jwt:PublicKeys contains the duplicate key id '{kid}'.");
+                }
+
+                string pem;
+                try
+                {
+                    pem = Encoding.UTF8.GetString(Convert.FromBase64String(encodedPem));
+                }
+                catch (FormatException ex)
+                {
+                    throw new InvalidOperationException(
+                        $"Jwt:PublicKeys entry '{kid}' is not valid base64.",
+                        ex);
+                }
+
+                keyRing[kid] = ImportPublicRsa(pem, $"JWT public key '{kid}'");
+            }
+
+            if (keyRing.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Jwt:PublicKeys must contain at least one 'kid=base64Pem' entry.");
+            }
+
+            return keyRing;
+        }
+        catch
+        {
+            foreach (var key in keyRing.Values)
+                key.Dispose();
             throw;
         }
     }
 
     private static TokenValidationParameters CreateValidationParameters(
         JwtOptions options,
-        SecurityKey key,
-        string? keyId,
-        string algorithm)
+        IReadOnlyList<SecurityKey> keys,
+        string algorithm,
+        bool requireKeyId)
     {
         var parameters = new TokenValidationParameters
         {
@@ -109,20 +236,51 @@ internal static class JwtKeyMaterial
             ValidateIssuerSigningKey = true,
             ValidIssuer = options.Issuer,
             ValidAudience = options.Audience,
-            IssuerSigningKey = key,
+            IssuerSigningKey = keys[0],
+            IssuerSigningKeys = keys,
             ValidAlgorithms = [algorithm],
             ClockSkew = TimeSpan.Zero,
         };
 
-        if (keyId is not null)
+        if (requireKeyId)
         {
+            var keysByKid = new Dictionary<string, SecurityKey>(StringComparer.Ordinal);
+            foreach (var key in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key.KeyId))
+                    keysByKid[key.KeyId] = key;
+            }
+
             parameters.IssuerSigningKeyResolver = (_, _, kid, _) =>
-                string.Equals(kid, keyId, StringComparison.Ordinal)
+                kid is not null && keysByKid.TryGetValue(kid, out var key)
                     ? [key]
                     : Array.Empty<SecurityKey>();
         }
 
         return parameters;
+    }
+
+    private static JwksKey CreateJwksKey(string kid, RSA rsa)
+    {
+        var parameters = rsa.ExportParameters(includePrivateParameters: false);
+        return new JwksKey(
+            "RSA",
+            "sig",
+            kid,
+            SecurityAlgorithms.RsaSha256,
+            Base64UrlEncoder.Encode(parameters.Modulus!),
+            Base64UrlEncoder.Encode(parameters.Exponent!));
+    }
+
+    private static RSA ImportPublicRsa(string pem, string label)
+    {
+        if (pem.Contains("PRIVATE KEY", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{label} must contain a public key, not a private key.");
+        }
+
+        return ImportRsa(pem, label, requirePrivate: false);
     }
 
     private static RSA ImportRsa(string pem, string label, bool requirePrivate)
@@ -168,17 +326,23 @@ internal static class JwtKeyMaterial
 
     private static void EnsurePublicKeyMatches(RSA privateRsa, RSA publicRsa)
     {
-        var privateParameters = privateRsa.ExportParameters(includePrivateParameters: false);
-        var publicParameters = publicRsa.ExportParameters(includePrivateParameters: false);
+        if (PublicKeysMatch(privateRsa, publicRsa))
+            return;
 
-        if (!CryptographicOperations.FixedTimeEquals(
-                privateParameters.Modulus,
-                publicParameters.Modulus)
-            || !privateParameters.Exponent.AsSpan().SequenceEqual(publicParameters.Exponent))
-        {
-            throw new InvalidOperationException(
-                "JWT public key does not match the configured private key.");
-        }
+        throw new InvalidOperationException(
+            "JWT public key does not match the configured private key.");
+    }
+
+    private static bool PublicKeysMatch(RSA first, RSA second)
+    {
+        var firstParameters = first.ExportParameters(includePrivateParameters: false);
+        var secondParameters = second.ExportParameters(includePrivateParameters: false);
+
+        return CryptographicOperations.FixedTimeEquals(
+                   firstParameters.Modulus,
+                   secondParameters.Modulus)
+               && firstParameters.Exponent.AsSpan()
+                   .SequenceEqual(secondParameters.Exponent);
     }
 
     private static string? ResolvePem(
@@ -225,14 +389,17 @@ internal sealed class JwtSigningMaterial(
     SigningCredentials signingCredentials,
     TokenValidationParameters validationParameters,
     RSA? privateRsa,
-    RSA? publicRsa) : IDisposable
+    IReadOnlyList<RSA> publicRsas,
+    IReadOnlyList<JwksKey> jwks) : IDisposable
 {
     public SigningCredentials SigningCredentials { get; } = signingCredentials;
     public TokenValidationParameters ValidationParameters { get; } = validationParameters;
+    public IReadOnlyList<JwksKey> Jwks { get; } = jwks;
 
     public void Dispose()
     {
         privateRsa?.Dispose();
-        publicRsa?.Dispose();
+        foreach (var publicRsa in publicRsas)
+            publicRsa.Dispose();
     }
 }

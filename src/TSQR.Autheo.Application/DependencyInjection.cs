@@ -18,6 +18,7 @@ public static class DependencyInjection
         // values with empty defaults.
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IJwksService, JwksService>();
 
         services.AddScoped<IInteractor<RegisterCommand, Result<RegisteredUser>>, RegisterHandler>();
         services.AddScoped<IInteractor<LoginCommand, Result<AuthTokenResponse>>, LoginHandler>();

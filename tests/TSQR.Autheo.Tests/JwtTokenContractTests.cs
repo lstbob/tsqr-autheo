@@ -1,10 +1,13 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
+using TSQR.Autheo.WebApi.Controllers;
 using TSQR.Common.Authorization;
 
 namespace TSQR.Autheo.Tests;
@@ -156,6 +159,219 @@ public class JwtTokenContractTests
 
         Assert.True(result.Failed);
         Assert.Contains("does not match", result.FailureMessage);
+    }
+
+    [Fact]
+    public void IssueAccessToken_WithKeyRing_UsesActiveKid()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var service = CreateKeyRingService(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa));
+
+        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
+        Assert.Equal(SecurityAlgorithms.RsaSha256, jwt.Header.Alg);
+        Assert.Equal("v2", jwt.Header.Kid);
+    }
+
+    [Fact]
+    public void ValidateAccessToken_AcceptsTokenSignedByPreviousKeyDuringRotation()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var service = CreateKeyRingService(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa));
+        var oldToken = CreateSignedToken(oldRsa, "v1");
+
+        Assert.NotNull(service.ValidateAccessToken(oldToken));
+    }
+
+    [Fact]
+    public void ValidateAccessToken_RejectsUnknownKidDuringRotation()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        using var unknownRsa = RSA.Create(2048);
+        var service = CreateKeyRingService(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa));
+        var unknownToken = CreateSignedToken(unknownRsa, "v3");
+
+        Assert.Null(service.ValidateAccessToken(unknownToken));
+    }
+
+    [Fact]
+    public void ValidateAccessToken_RejectsTokenWithoutKidWhenKeyRingConfigured()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var service = CreateKeyRingService(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa));
+        var tokenWithoutKid = CreateSignedToken(newRsa, keyId: null);
+
+        Assert.Null(service.ValidateAccessToken(tokenWithoutKid));
+    }
+
+    [Fact]
+    public void JwksService_PublishesEveryKeyInTheRing()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var service = new JwksService(Options.Create(CreateKeyRingOptions(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa))));
+
+        var keys = service.GetKeys();
+
+        Assert.Equal(["v1", "v2"], keys.Select(key => key.Kid).ToArray());
+        Assert.All(keys, key =>
+        {
+            Assert.Equal("RSA", key.Kty);
+            Assert.Equal("sig", key.Use);
+            Assert.Equal(SecurityAlgorithms.RsaSha256, key.Alg);
+            Assert.False(string.IsNullOrWhiteSpace(key.N));
+            Assert.False(string.IsNullOrWhiteSpace(key.E));
+        });
+    }
+
+    [Fact]
+    public void JwksDocument_UsesStandardJwkPropertyNames()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var jwks = new JwksService(Options.Create(CreateKeyRingOptions(
+            newRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", newRsa))));
+
+        var json = JsonSerializer.Serialize(
+            new JwksDocument(jwks.GetKeys()),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var document = JsonDocument.Parse(json);
+
+        Assert.True(document.RootElement.TryGetProperty("keys", out var keys));
+        Assert.Equal(2, keys.GetArrayLength());
+        foreach (var name in new[] { "kty", "use", "kid", "alg", "n", "e" })
+            Assert.True(keys[0].TryGetProperty(name, out _), $"missing JWK property '{name}'");
+    }
+
+    [Fact]
+    public void JwtOptionsValidator_AcceptsKeyRing()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var newRsa = RSA.Create(2048);
+        var validator = new JwtOptionsValidator();
+
+        var result = validator.Validate(
+            null,
+            CreateKeyRingOptions(newRsa, "v2", ("v1", oldRsa), ("v2", newRsa)));
+
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Fact]
+    public void JwtOptionsValidator_RejectsActiveKeyMissingFromKeyRing()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var activeRsa = RSA.Create(2048);
+        var options = CreateRsaOptions(activeRsa, "v2");
+        options.PublicKeys = BuildKeyRing(("v1", oldRsa));
+
+        var result = new JwtOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("v2", result.FailureMessage);
+        Assert.Contains("PublicKeys", result.FailureMessage);
+    }
+
+    [Fact]
+    public void JwtOptionsValidator_RejectsSinglePublicKeyThatDoesNotMatchActiveRingKey()
+    {
+        using var oldRsa = RSA.Create(2048);
+        using var activeRsa = RSA.Create(2048);
+        var options = CreateKeyRingOptions(
+            activeRsa,
+            "v2",
+            ("v1", oldRsa),
+            ("v2", activeRsa));
+        options.PublicKeyBase64 = EncodePublicKey(oldRsa);
+
+        var result = new JwtOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("does not match the active key", result.FailureMessage);
+    }
+
+    [Fact]
+    public void JwtOptionsValidator_RejectsMalformedKeyRingEntry()
+    {
+        using var activeRsa = RSA.Create(2048);
+        var options = CreateRsaOptions(activeRsa, "v2");
+        options.PublicKeys = "missing-separator";
+
+        var result = new JwtOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("kid=base64Pem", result.FailureMessage);
+    }
+
+    private static JwtTokenService CreateKeyRingService(
+        RSA activeRsa,
+        string activeKeyId,
+        params (string Kid, RSA Rsa)[] keys) =>
+        new(Options.Create(CreateKeyRingOptions(activeRsa, activeKeyId, keys)));
+
+    private static JwtOptions CreateKeyRingOptions(
+        RSA activeRsa,
+        string activeKeyId,
+        params (string Kid, RSA Rsa)[] keys)
+    {
+        var options = CreateRsaOptions(activeRsa, activeKeyId);
+        options.PublicKeys = BuildKeyRing(keys);
+        options.PublicKeyBase64 = EncodePublicKey(
+            keys.Single(key => key.Kid == activeKeyId).Rsa);
+        return options;
+    }
+
+    private static string BuildKeyRing(params (string Kid, RSA Rsa)[] keys) =>
+        string.Join(
+            ';',
+            keys.Select(key => $"{key.Kid}={EncodePublicKey(key.Rsa)}"));
+
+    private static string EncodePublicKey(RSA rsa) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(rsa.ExportSubjectPublicKeyInfoPem()));
+
+    private static string CreateSignedToken(RSA rsa, string? keyId)
+    {
+        var signingKey = new RsaSecurityKey(rsa);
+        if (keyId is not null)
+            signingKey.KeyId = keyId;
+
+        var token = new JwtSecurityToken(
+            issuer: "tsqr-autheo",
+            audience: "tsqr-services",
+            claims: [new Claim(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString())],
+            notBefore: DateTime.UtcNow.AddMinutes(-1),
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256));
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
     private static JwtTokenService CreateRsaService(RSA rsa, string keyId) =>
