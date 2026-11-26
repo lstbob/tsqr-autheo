@@ -35,6 +35,13 @@ public sealed class JwtOptions
     /// <summary>Path to a PEM RSA public key file.</summary>
     public string PublicKeyPath { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Optional key ring of semicolon-separated <c>kid=base64Pem</c> entries.
+    /// The active <see cref="KeyId"/> must be present. During rotation this
+    /// includes both the outgoing and incoming public keys.
+    /// </summary>
+    public string PublicKeys { get; set; } = string.Empty;
+
     public string KeyId { get; set; } = DefaultKeyId;
     public string Issuer { get; set; } = "tsqr-autheo";
     public string Audience { get; set; } = "tsqr-services";

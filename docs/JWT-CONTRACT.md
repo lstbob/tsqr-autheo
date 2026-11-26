@@ -4,17 +4,32 @@
 RS256. Autheo holds the RSA private key; every other service validates with the
 matching public key, issuer (`tsqr-autheo`), and audience (`tsqr-services`).
 
-The signing key id is published in the JWT `kid` header. Verifiers must only
-accept tokens whose `kid` matches the configured active key. The legacy shared
-symmetric key remains supported during the rollout window, but it is removed
-from verifier configuration once all services are on RS256.
+The signing key id is published in the JWT `kid` header. Verifiers accept a
+token only when its `kid` matches one of the public keys in their configured key
+ring; a missing or unknown `kid` is rejected. The key ring lets the outgoing key
+keep validating while autheo switches to a new active signing key. The legacy
+shared symmetric key remains supported during the rollout window, but it is
+removed from verifier configuration once all services are on RS256.
 
 ## Signing configuration
 
 | Service | Configuration |
 |---|---|
-| `tsqr-autheo` | `Jwt__PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt__PrivateKeyPath`, plus `Jwt__KeyId` |
-| all verifiers | `Jwt__PublicKeyBase64` (base64-encoded SPKI PEM) or `Jwt__PublicKeyPath`, plus `Jwt__KeyId` |
+| `tsqr-autheo` | `Jwt__PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt__PrivateKeyPath`, plus `Jwt__KeyId`; `Jwt__PublicKeys` should list the active key and any rotation key |
+| all verifiers | `Jwt__PublicKeys` (recommended during rotation) or `Jwt__PublicKeyBase64`/`Jwt__PublicKeyPath` with `Jwt__KeyId` |
+
+`Jwt__PublicKeys` is a semicolon-separated list of `kid=base64Pem` entries. The
+value after `=` is the base64 encoding of the SPKI PEM text, not DER:
+
+```sh
+# v1 and v2 public keys, both trusted during rotation
+JWT_PUBLIC_KEYS="tsqr-autheo-v1=$(cat jwt-v1-public.b64);tsqr-autheo-v2=$(cat jwt-v2-public.b64)"
+```
+
+Autheo requires the active `Jwt__KeyId` to be present in `Jwt__PublicKeys` and
+requires that public key to match the private key. If the single
+`Jwt__PublicKeyBase64` is also set, it must describe the active key. The key ring
+takes precedence over the single-key settings.
 
 The private key must never be mounted into a verifier. RSA keys must be at least
 2048 bits. Base64 values are the base64 encoding of the PEM text, not DER:
@@ -25,6 +40,47 @@ openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
 base64 -w0 jwt-private.pem > jwt-private.b64
 base64 -w0 jwt-public.pem > jwt-public.b64
 ```
+
+## JWKS
+
+Autheo publishes every public key in the ring at:
+
+```text
+GET /.well-known/jwks.json
+```
+
+The gateway proxies this public endpoint. The response is a standard JWK set:
+
+```json
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "use": "sig",
+      "kid": "tsqr-autheo-v1",
+      "alg": "RS256",
+      "n": "...",
+      "e": "AQAB"
+    }
+  ]
+}
+```
+
+Clients may use the document to verify access tokens, but the suite services
+validate locally from `Jwt__PublicKeys` rather than fetching JWKS per request.
+
+## Key rotation
+
+1. Generate a new RSA key pair and base64-encode both PEM files.
+2. Add the new public key to `JWT_PUBLIC_KEYS` on every service, keeping the old
+   one. Deploy the verifiers first so they already trust both keys.
+3. Change autheo's `JWT_PRIVATE_KEY_BASE64` and `JWT_KEY_ID` to the new pair, set
+   `JWT_PUBLIC_KEY_BASE64` to the new public key, and keep both keys in
+   `JWT_PUBLIC_KEYS`. Deploy autheo.
+4. Confirm new tokens carry the new `kid` and that tokens issued just before the
+   switch still validate. `/.well-known/jwks.json` lists both keys.
+5. After the access-token lifetime has passed, remove the old key from
+   `JWT_PUBLIC_KEYS` and deploy the verifiers and autheo again.
 
 ## Canonical identity
 
