@@ -21,6 +21,10 @@ public record ForgotPasswordRequest([Required, EmailAddress] string Email);
 
 public record ResetPasswordRequest([Required] string Token, [Required, MinLength(6)] string NewPassword);
 
+public record ExchangeTokenRequest([Required] string Audience);
+
+public record ExchangeTokenResponse(string AccessToken, DateTime ExpiresAt);
+
 public record AuthTokenResponseDto(
     string AccessToken,
     string RefreshToken,

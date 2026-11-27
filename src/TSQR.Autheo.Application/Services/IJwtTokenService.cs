@@ -13,6 +13,14 @@ namespace TSQR.Autheo.Application.Services;
 public sealed class JwtOptions
 {
     public const string DefaultKeyId = "tsqr-autheo-v1";
+    public const string DefaultUserAudience = "tsqr-gateway";
+    public const string DefaultServiceAudiences =
+        "tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity;tsqr-soup-kitchen;tsqr-communities";
+    public const string DefaultExchangeSourceAudiences = "tsqr-gateway;tsqr-identity";
+    public const string TokenUseClaim = "token_use";
+    public const string UserTokenUse = "user";
+    public const string ServiceTokenUse = "service";
+    public const int DefaultServiceTokenExpirationMinutes = 5;
 
     /// <summary>Legacy symmetric signing key. Used only when no RSA private key is configured.</summary>
     public string Key { get; set; } = string.Empty;
@@ -44,9 +52,49 @@ public sealed class JwtOptions
 
     public string KeyId { get; set; } = DefaultKeyId;
     public string Issuer { get; set; } = "tsqr-autheo";
-    public string Audience { get; set; } = "tsqr-services";
+
+    /// <summary>Audience of autheo's own API. Gateway exchanges user tokens for this audience.</summary>
+    public string Audience { get; set; } = "tsqr-autheo";
+
+    /// <summary>Audience of user access tokens. Only the gateway should validate this audience.</summary>
+    public string UserAudience { get; set; } = DefaultUserAudience;
+
+    /// <summary>
+    /// Semicolon-separated audiences that the gateway may exchange tokens for.
+    /// The gateway uses <c>tsqr-{clusterId}</c> for each downstream service.
+    /// </summary>
+    public string ServiceAudiences { get; set; } = DefaultServiceAudiences;
+
+    /// <summary>
+    /// Semicolon-separated audiences accepted by the internal token-exchange
+    /// endpoint. Gateway user tokens and identity service tokens are allowed;
+    /// other service tokens cannot be re-exchanged.
+    /// </summary>
+    public string ExchangeSourceAudiences { get; set; } = DefaultExchangeSourceAudiences;
+
+    /// <summary>Lifetime of exchanged service tokens. Never exceeds the source token's remaining lifetime.</summary>
+    public int ServiceTokenExpirationMinutes { get; set; } = DefaultServiceTokenExpirationMinutes;
+
     public int AccessTokenExpirationMinutes { get; set; } = 15;
     public int RefreshTokenExpirationDays { get; set; } = 7;
+
+    public IReadOnlyList<string> GetServiceAudiences() => Split(ServiceAudiences);
+
+    public IReadOnlyList<string> GetExchangeSourceAudiences() => Split(ExchangeSourceAudiences);
+
+    public bool IsAllowedServiceAudience(string audience) =>
+        !string.IsNullOrWhiteSpace(audience)
+        && !string.Equals(audience, UserAudience, StringComparison.Ordinal)
+        && GetServiceAudiences().Contains(audience, StringComparer.Ordinal);
+
+    public bool IsAllowedExchangeSourceAudience(string audience) =>
+        !string.IsNullOrWhiteSpace(audience)
+        && GetExchangeSourceAudiences().Contains(audience, StringComparer.Ordinal);
+
+    private static IReadOnlyList<string> Split(string value) =>
+        value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 }
 
 public interface IJwtTokenService
@@ -56,7 +104,15 @@ public interface IJwtTokenService
         int? communityId,
         string? createdByIp);
 
-    ClaimsPrincipal? ValidateAccessToken(string accessToken);
+    (string accessToken, DateTime expiresAt) IssueServiceToken(
+        string sourceToken,
+        string audience);
+
+    ClaimsPrincipal? ValidateAccessToken(
+        string accessToken,
+        string? expectedAudience = null);
+
+    ClaimsPrincipal? ValidateExchangeToken(string accessToken);
 }
 
 public sealed class JwtTokenService : IJwtTokenService, IDisposable
@@ -85,6 +141,7 @@ public sealed class JwtTokenService : IJwtTokenService, IDisposable
             new Claim(ClaimTypes.Role, role),
             new Claim("role", role),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim(JwtOptions.TokenUseClaim, JwtOptions.UserTokenUse),
         };
         if (communityId is > 0)
         {
@@ -96,7 +153,7 @@ public sealed class JwtTokenService : IJwtTokenService, IDisposable
             .Select(permission => new Claim("permission", permission)));
         var token = new JwtSecurityToken(
             issuer: _opts.Issuer,
-            audience: _opts.Audience,
+            audience: _opts.UserAudience,
             claims: claims,
             expires: expiresAt,
             signingCredentials: _material.SigningCredentials);
@@ -105,24 +162,127 @@ public sealed class JwtTokenService : IJwtTokenService, IDisposable
         return (accessToken, expiresAt, refreshToken);
     }
 
-    public ClaimsPrincipal? ValidateAccessToken(string accessToken)
+    public (string accessToken, DateTime expiresAt) IssueServiceToken(
+        string sourceToken,
+        string audience)
+    {
+        if (!_opts.IsAllowedServiceAudience(audience))
+            throw new InvalidOperationException(
+                $"Audience '{audience}' is not in the allowed service audience list.");
+
+        var principal = ValidateExchangeToken(sourceToken);
+        if (principal is null)
+            throw new UnauthorizedAccessException(
+                "The token is not valid for service-token exchange.");
+
+        var handler = new JwtSecurityTokenHandler();
+        var sourceJwt = handler.ReadJwtToken(sourceToken);
+        var sourceAudience = sourceJwt.Audiences.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(sourceAudience)
+            || !_opts.IsAllowedExchangeSourceAudience(sourceAudience))
+        {
+            throw new UnauthorizedAccessException(
+                "The token audience is not allowed for service-token exchange.");
+        }
+
+        if (string.Equals(sourceAudience, audience, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The target audience must differ from the source token audience.");
+        }
+
+        var now = DateTime.UtcNow;
+        var expiresAt = now.AddMinutes(_opts.ServiceTokenExpirationMinutes);
+        if (sourceJwt.ValidTo < expiresAt)
+            expiresAt = sourceJwt.ValidTo;
+        if (expiresAt <= now)
+            throw new UnauthorizedAccessException("The source token has expired.");
+
+        var claims = sourceJwt.Claims
+            .Where(claim => !ReservedClaims.Contains(claim.Type))
+            .Select(claim => new Claim(
+                claim.Type,
+                claim.Value,
+                claim.ValueType,
+                claim.Issuer,
+                claim.OriginalIssuer))
+            .ToList();
+        claims.Add(new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()));
+        claims.Add(new Claim(JwtOptions.TokenUseClaim, JwtOptions.ServiceTokenUse));
+
+        var serviceToken = new JwtSecurityToken(
+            issuer: _opts.Issuer,
+            audience: audience,
+            claims: claims,
+            notBefore: now,
+            expires: expiresAt,
+            signingCredentials: _material.SigningCredentials);
+
+        return (handler.WriteToken(serviceToken), expiresAt);
+    }
+
+    public ClaimsPrincipal? ValidateAccessToken(
+        string accessToken,
+        string? expectedAudience = null)
     {
         if (string.IsNullOrWhiteSpace(accessToken))
             return null;
-        var handler = new JwtSecurityTokenHandler();
+
+        var parameters = _material.ValidationParameters;
+        var audience = expectedAudience ?? _opts.UserAudience;
+        if (!string.IsNullOrWhiteSpace(audience)
+            && !string.Equals(parameters.ValidAudience, audience, StringComparison.Ordinal))
+        {
+            parameters = parameters.Clone();
+            parameters.ValidAudience = audience;
+            parameters.ValidAudiences = null;
+        }
+
+        return ValidateToken(accessToken, parameters);
+    }
+
+    public ClaimsPrincipal? ValidateExchangeToken(string accessToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return null;
+
+        var sources = _opts.GetExchangeSourceAudiences();
+        if (sources.Count == 0)
+            return null;
+
+        var parameters = _material.ValidationParameters.Clone();
+        parameters.ValidAudience = null;
+        parameters.ValidAudiences = sources;
+        return ValidateToken(accessToken, parameters);
+    }
+
+    private static ClaimsPrincipal? ValidateToken(
+        string accessToken,
+        TokenValidationParameters parameters)
+    {
         try
         {
-            var principal = handler.ValidateToken(
+            return new JwtSecurityTokenHandler().ValidateToken(
                 accessToken,
-                _material.ValidationParameters,
+                parameters,
                 out _);
-            return principal;
         }
         catch
         {
             return null;
         }
     }
+
+    private static readonly HashSet<string> ReservedClaims = new(StringComparer.Ordinal)
+    {
+        JwtRegisteredClaimNames.Iss,
+        JwtRegisteredClaimNames.Aud,
+        JwtRegisteredClaimNames.Exp,
+        JwtRegisteredClaimNames.Nbf,
+        JwtRegisteredClaimNames.Iat,
+        JwtRegisteredClaimNames.Jti,
+        JwtOptions.TokenUseClaim,
+    };
 
     public string GenerateRefreshToken()
     {

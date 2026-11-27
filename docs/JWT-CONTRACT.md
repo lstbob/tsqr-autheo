@@ -2,7 +2,8 @@
 
 `tsqr-autheo` is the only issuer of access tokens. Access tokens are signed with
 RS256. Autheo holds the RSA private key; every other service validates with the
-matching public key, issuer (`tsqr-autheo`), and audience (`tsqr-services`).
+matching public key, issuer (`tsqr-autheo`), and the audience expected by that
+service.
 
 The signing key id is published in the JWT `kid` header. Verifiers accept a
 token only when its `kid` matches one of the public keys in their configured key
@@ -10,6 +11,49 @@ ring; a missing or unknown `kid` is rejected. The key ring lets the outgoing key
 keep validating while autheo switches to a new active signing key. The legacy
 shared symmetric key remains supported during the rollout window, but it is
 removed from verifier configuration once all services are on RS256.
+
+## Audiences and token exchange
+
+There are two token classes:
+
+| Token | Issued to | `aud` | `token_use` | Lifetime |
+|---|---|---|---|---|
+| User access token | API clients after login/refresh | `tsqr-gateway` | `user` | 15 minutes |
+| Service access token | Exchanged by an internal caller | `tsqr-autheo`, `tsqr-tool-lib`, `tsqr-support`, `tsqr-identity`, `tsqr-soup-kitchen`, or `tsqr-communities` | `service` | 5 minutes by default, never longer than the source token |
+
+Only the gateway validates user tokens. Every downstream service validates only
+its own service audience. A token minted for one service is rejected by a
+different service; the contract test for this is
+`Rs256Token_ForServiceA_IsRejectedByServiceB` in `tsqr-common`.
+
+The gateway performs the exchange for protected YARP routes:
+
+1. Validate the incoming user token with `aud=tsqr-gateway`.
+2. Call `POST /internal/auth/exchange` on autheo with the user token and the
+   shared `X-Internal-Api-Key`.
+3. Request `aud=tsqr-{clusterId}` (for example, `tsqr-tool-lib`).
+4. Forward the short-lived service token downstream and cache it until shortly
+   before expiry.
+
+The BFF controller uses the same exchange for each downstream service it calls
+directly. If an exchange fails, the gateway fails closed and does not forward the
+user token to a service that expects a different audience.
+
+The exchange endpoint is outside `/api` so no gateway catch-all route can expose
+it. It accepts source tokens with an audience listed in
+`Jwt:ExchangeSourceAudiences` (`tsqr-gateway` and `tsqr-identity` by default).
+Identity uses the endpoint for its email-change flow: the identity service
+receives an `aud=tsqr-identity` token, exchanges it for `aud=tsqr-autheo`, and
+calls autheo's internal change-email endpoint. The exchanged token preserves
+`sub` and the caller's claims.
+
+## Configuration
+
+| Service | Configuration |
+|---|---|
+| `tsqr-autheo` | `Jwt:Audience=tsqr-autheo`, `Jwt:UserAudience=tsqr-gateway`, `Jwt:ServiceAudiences=<semicolon-separated list>`, `Jwt:ExchangeSourceAudiences=tsqr-gateway;tsqr-identity`, `Jwt:ServiceTokenExpirationMinutes=5`; plus `Jwt:PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt:PrivateKeyPath` and `Jwt:KeyId`; `Jwt:PublicKeys` should list the active key and any rotation key |
+| `tsqr-gateway` | `Jwt:Audience=tsqr-gateway`, `InternalApi:Key=<shared key>`; `Jwt:PublicKeys` or the single public-key settings |
+| every other service | `Jwt:Audience=tsqr-<service>`; `Jwt:PublicKeys` (recommended during rotation) or `Jwt:PublicKeyBase64`/`Jwt:PublicKeyPath` with `Jwt:KeyId` |
 
 ## Signing configuration
 
@@ -103,7 +147,8 @@ identifiers. They are not auth identities and must not be assumed to match
 | `role` / `ClaimTypes.Role` | yes | One of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
 | `community_id` | no | Active community for an authenticated member. Omitted when the subject is not linked to a tool-library member. |
 | `jti` | yes | Unique token id. |
-| `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. |
+| `token_use` | yes | `user` for gateway-facing access tokens, `service` for exchanged service tokens. |
+| `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. `aud` is the gateway for user tokens and the specific service for service tokens. |
 
 ## Community claim
 

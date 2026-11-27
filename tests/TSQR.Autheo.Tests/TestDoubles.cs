@@ -282,5 +282,14 @@ internal sealed class FakeJwtTokenService : IJwtTokenService
         return ($"access-{n}", DateTime.UtcNow.AddMinutes(15), $"refresh-{n}-{Guid.NewGuid():N}");
     }
 
-    public ClaimsPrincipal? ValidateAccessToken(string accessToken) => null;
+    public (string accessToken, DateTime expiresAt) IssueServiceToken(
+        string sourceToken,
+        string audience) =>
+        ($"service-{Interlocked.Increment(ref _issued)}", DateTime.UtcNow.AddMinutes(5));
+
+    public ClaimsPrincipal? ValidateAccessToken(
+        string accessToken,
+        string? expectedAudience = null) => null;
+
+    public ClaimsPrincipal? ValidateExchangeToken(string accessToken) => null;
 }

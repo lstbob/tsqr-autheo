@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
 using TSQR.Autheo.WebApi.RateLimiting;
 using TSQR.Common.Errors;
@@ -26,7 +27,8 @@ public sealed class AuthController(
     IInteractor<ChangeEmailCommand, Result> changeEmail,
     IInteractor<ForgotPasswordCommand, Result> forgotPassword,
     IInteractor<ResetPasswordCommand, Result> resetPassword,
-    IConfiguration configuration) : ControllerBase
+    IConfiguration configuration,
+    IJwtTokenService jwt) : ControllerBase
 {
     private const string InternalApiKeyHeader = "X-Internal-Api-Key";
 
@@ -154,6 +156,44 @@ public sealed class AuthController(
     {
         var result = await resetPassword.ExecuteAsync(new ResetPasswordCommand(req.Token, req.NewPassword), ct);
         return result.IsSuccess ? Ok() : ToError(result.Error);
+    }
+
+    /// <summary>
+    /// Internal token exchange used by the gateway and identity. This route is
+    /// deliberately outside <c>/api</c> so the gateway's public catch-all
+    /// routes cannot expose it.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("/internal/auth/exchange")]
+    [ProducesResponseType(typeof(ExchangeTokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    public IActionResult Exchange(ExchangeTokenRequest req)
+    {
+        if (!IsInternalCaller())
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
+
+        var authorization = Request.Headers.Authorization.ToString();
+        if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return Unauthorized();
+
+        var token = authorization["Bearer ".Length..].Trim();
+        try
+        {
+            var (accessToken, expiresAt) = jwt.IssueServiceToken(token, req.Audience);
+            return Ok(new ExchangeTokenResponse(accessToken, expiresAt));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new ErrorResponse("invalid_audience", ex.Message));
+        }
     }
 
     [AllowAnonymous]

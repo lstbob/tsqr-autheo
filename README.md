@@ -5,7 +5,7 @@ Authentication / authorization microservice for the TownsSquare platform.
 ## Stack
 
 - .NET 10 ASP.NET Core Web API
-- Custom JWT issuance (symmetric HMAC-SHA256, issuer `tsqr-autheo`, audience `tsqr-services`)
+- Custom JWT issuance (RS256, issuer `tsqr-autheo`; user tokens use `aud=tsqr-gateway`, exchanged service tokens use `aud=tsqr-<service>`)
 - Password hashing: Pbkdf2 (HMACSHA256, 100k iterations, 16-byte salt, 32-byte hash)
 - Persistence: Dapper + Npgsql against a dedicated `tsqr_autheo` PostgreSQL database
 - Refresh tokens: 32-byte random, stored as SHA256 hash, single-use rotation guarded by a conditional parent update, family-revocation on reuse (with the reuse reason and original audit fields preserved), 7-day sliding rotation
@@ -35,6 +35,12 @@ All under `/api/auth`:
 | POST   | `/reset-password`    | AllowAnonymous    | Consume a reset token and change the password.       |
 | GET    | `/health`            | AllowAnonymous    | Liveness/readiness probe for compose healthchecks. |
 
+There is also an internal, non-`/api` endpoint:
+
+| Method | Route | Auth | Purpose |
+|--------|-------|------|---------|
+| POST | `/internal/auth/exchange` | Internal key + source token | Exchange a user or identity service token for a short-lived token scoped to a downstream service audience. |
+
 ## Configuration
 
 Environment variables:
@@ -42,10 +48,15 @@ Environment variables:
 | Var | Notes |
 |---|---|
 | `ConnectionStrings__DefaultConnection` | Npgsql conn string to the `tsqr_autheo` DB |
-| `Jwt__Key` | Symmetric HMAC key, >= 32 chars; **must be identical** across `tsqr-autheo`, `tsqr-tool-lib`, and `tsqr-gateway` |
+| `Jwt__PrivateKeyBase64` / `Jwt__PrivateKeyPath` | RSA private key used to sign tokens (autheo only) |
+| `Jwt__PublicKeyBase64` / `Jwt__PublicKeys` | Public key or key ring for validation and JWKS |
 | `Jwt__Issuer` | Optional override (`tsqr-autheo` default) |
-| `Jwt__Audience` | Optional override (`tsqr-services` default) |
-| `InternalApi__Key` | Shared service key required by `/change-email`; identity sends it as `X-Internal-Api-Key` |
+| `Jwt__Audience` | Autheo's own API audience (`tsqr-autheo`) |
+| `Jwt__UserAudience` | User token audience validated by the gateway (`tsqr-gateway`) |
+| `Jwt__ServiceAudiences` | Semicolon-separated audiences the gateway may exchange for |
+| `Jwt__ExchangeSourceAudiences` | Audiences accepted by `/internal/auth/exchange` (`tsqr-gateway;tsqr-identity`) |
+| `Jwt__ServiceTokenExpirationMinutes` | Exchanged service-token lifetime (default `5`) |
+| `InternalApi__Key` | Shared service key required by `/change-email` and `/internal/auth/exchange`; callers send it as `X-Internal-Api-Key` |
 | `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/portal/reset-password`) |
 | `Email__LogResetToken` | Local-dev only: log the raw reset token when no SMTP server is configured. Never enable in production |
 | `Email__SmtpHost` | SMTP host; when set, reset messages are delivered by email instead of the local logger |
@@ -69,7 +80,9 @@ Rotate the password after first login via `POST /api/auth/change-password`.
 dotnet build
 ASPNETCORE_ENVIRONMENT=Development \
   ConnectionStrings__DefaultConnection='Host=localhost;Port=5432;Database=tsqr_autheo;Username=tsqr;Password=...' \
-  Jwt__Key='change-me-at-least-32-characters-long-please!!' \
+  Jwt__PrivateKeyBase64="$(base64 -w0 jwt-private.pem)" \
+  Jwt__PublicKeyBase64="$(base64 -w0 jwt-public.pem)" \
+  InternalApi__Key='local-internal-key' \
   Email__LogResetToken='true' \
   dotnet run --project src/TSQR.Autheo.WebApi
 ```
