@@ -22,6 +22,8 @@ public class JwtTokenContractTests
             Key = "test-key-at-least-32-characters-long!!",
             Issuer = "tsqr-autheo",
             Audience = "tsqr-services",
+            UserAudience = "tsqr-services",
+            ExchangeSourceAudiences = "tsqr-services",
             AccessTokenExpirationMinutes = 15,
         }));
         var user = User.Create(
@@ -63,6 +65,8 @@ public class JwtTokenContractTests
             Key = "test-key-at-least-32-characters-long!!",
             Issuer = "tsqr-autheo",
             Audience = "tsqr-services",
+            UserAudience = "tsqr-services",
+            ExchangeSourceAudiences = "tsqr-services",
             AccessTokenExpirationMinutes = 15,
         }));
         var user = User.Create(
@@ -105,6 +109,123 @@ public class JwtTokenContractTests
         var (accessToken, _, _) = signer.IssueAccessToken(user, 42, "127.0.0.1");
 
         Assert.Null(other.ValidateAccessToken(accessToken));
+    }
+
+    [Fact]
+    public void IssueAccessToken_UsesGatewayAudienceAndUserTokenUse()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+
+        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
+        Assert.Contains("tsqr-gateway", jwt.Audiences);
+        Assert.Contains(
+            jwt.Claims,
+            c => c.Type == JwtOptions.TokenUseClaim && c.Value == JwtOptions.UserTokenUse);
+    }
+
+    [Fact]
+    public void IssueServiceToken_PreservesClaimsAndChangesAudience()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+        var user = CreateUser();
+        var (userToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+
+        var (serviceToken, expiresAt) = service.IssueServiceToken(
+            userToken,
+            "tsqr-tool-lib");
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(serviceToken);
+        Assert.Contains("tsqr-tool-lib", jwt.Audiences);
+        Assert.Equal(
+            user.Id.Value.ToString(),
+            jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
+        Assert.Contains(
+            jwt.Claims,
+            c => c.Type == "community_id" && c.Value == "42");
+        Assert.Contains(
+            jwt.Claims,
+            c => c.Type == JwtOptions.TokenUseClaim && c.Value == JwtOptions.ServiceTokenUse);
+        Assert.True(expiresAt > DateTime.UtcNow);
+        Assert.True(expiresAt <= DateTime.UtcNow.AddMinutes(5));
+        Assert.NotNull(service.ValidateAccessToken(serviceToken, "tsqr-tool-lib"));
+        Assert.Null(service.ValidateAccessToken(serviceToken, "tsqr-support"));
+    }
+
+    [Fact]
+    public void IssueServiceToken_RejectsAudienceOutsideAllowList()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+        var (userToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => service.IssueServiceToken(userToken, "tsqr-not-a-service"));
+
+        Assert.Contains("not in the allowed service audience", exception.Message);
+    }
+
+    [Fact]
+    public void IssueServiceToken_RejectsSourceAudienceThatIsNotExchangeable()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+        var toolLibToken = CreateSignedToken(rsa, "test-kid", "tsqr-tool-lib");
+
+        Assert.Throws<UnauthorizedAccessException>(
+            () => service.IssueServiceToken(toolLibToken, "tsqr-autheo"));
+    }
+
+    [Fact]
+    public void IssueServiceToken_RejectsExpiredSourceToken()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+        var expiredToken = CreateSignedToken(
+            rsa,
+            "test-kid",
+            "tsqr-gateway",
+            DateTime.UtcNow.AddSeconds(-30));
+
+        Assert.Throws<UnauthorizedAccessException>(
+            () => service.IssueServiceToken(expiredToken, "tsqr-tool-lib"));
+    }
+
+    [Fact]
+    public void IssueServiceToken_AllowsIdentityToExchangeForAutheo()
+    {
+        using var rsa = RSA.Create(2048);
+        var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
+        var user = CreateUser();
+        var (userToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+
+        var (identityToken, _) = service.IssueServiceToken(userToken, "tsqr-identity");
+        var (autheoToken, _) = service.IssueServiceToken(identityToken, "tsqr-autheo");
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(autheoToken);
+        Assert.Contains("tsqr-autheo", jwt.Audiences);
+        Assert.Equal(
+            user.Id.Value.ToString(),
+            jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
+        Assert.Contains(
+            jwt.Claims,
+            c => c.Type == JwtOptions.TokenUseClaim && c.Value == JwtOptions.ServiceTokenUse);
+    }
+
+    [Fact]
+    public void JwtOptionsValidator_RejectsServiceAudienceEqualToUserAudience()
+    {
+        using var rsa = RSA.Create(2048);
+        var options = CreateExchangeOptions(rsa);
+        options.ServiceAudiences = "tsqr-gateway";
+
+        var result = new JwtOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("user audience", result.FailureMessage);
     }
 
     [Fact]
@@ -357,7 +478,11 @@ public class JwtTokenContractTests
     private static string EncodePublicKey(RSA rsa) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(rsa.ExportSubjectPublicKeyInfoPem()));
 
-    private static string CreateSignedToken(RSA rsa, string? keyId)
+    private static string CreateSignedToken(
+        RSA rsa,
+        string? keyId,
+        string audience = "tsqr-services",
+        DateTime? expires = null)
     {
         var signingKey = new RsaSecurityKey(rsa);
         if (keyId is not null)
@@ -365,10 +490,10 @@ public class JwtTokenContractTests
 
         var token = new JwtSecurityToken(
             issuer: "tsqr-autheo",
-            audience: "tsqr-services",
+            audience: audience,
             claims: [new Claim(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString())],
             notBefore: DateTime.UtcNow.AddMinutes(-1),
-            expires: DateTime.UtcNow.AddMinutes(5),
+            expires: expires ?? DateTime.UtcNow.AddMinutes(5),
             signingCredentials: new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256));
 
         return new JwtSecurityTokenHandler().WriteToken(token);
@@ -383,8 +508,22 @@ public class JwtTokenContractTests
         KeyId = keyId,
         Issuer = "tsqr-autheo",
         Audience = "tsqr-services",
+        UserAudience = "tsqr-services",
+        ExchangeSourceAudiences = "tsqr-services",
         AccessTokenExpirationMinutes = 15,
     };
+
+    private static JwtOptions CreateExchangeOptions(RSA rsa)
+    {
+        var options = CreateRsaOptions(rsa, "test-kid");
+        options.Audience = "tsqr-autheo";
+        options.UserAudience = "tsqr-gateway";
+        options.ServiceAudiences =
+            "tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity";
+        options.ExchangeSourceAudiences = "tsqr-gateway;tsqr-identity";
+        options.ServiceTokenExpirationMinutes = 5;
+        return options;
+    }
 
     private static User CreateUser() =>
         User.Create(
