@@ -19,7 +19,7 @@ There are two token classes:
 | Token | Issued to | `aud` | `token_use` | Lifetime |
 |---|---|---|---|---|
 | User access token | API clients after login/refresh | `tsqr-gateway` | `user` | 15 minutes |
-| Service access token | Exchanged by an internal caller | `tsqr-autheo`, `tsqr-tool-lib`, `tsqr-support`, `tsqr-identity`, `tsqr-soup-kitchen`, or `tsqr-communities` | `service` | 5 minutes by default, never longer than the source token |
+| Service access token | Exchanged by an internal caller | `tsqr-autheo`, `tsqr-tool-lib`, `tsqr-support`, `tsqr-identity`, `tsqr-soup-kitchen`, `tsqr-communities`, or `tsqr-learning` | `service` | 5 minutes by default, never longer than the source token |
 
 Only the gateway validates user tokens. Every downstream service validates only
 its own service audience. A token minted for one service is rejected by a

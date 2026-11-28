@@ -15,7 +15,7 @@ public sealed class JwtOptions
     public const string DefaultKeyId = "tsqr-autheo-v1";
     public const string DefaultUserAudience = "tsqr-gateway";
     public const string DefaultServiceAudiences =
-        "tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity;tsqr-soup-kitchen;tsqr-communities";
+        "tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity;tsqr-soup-kitchen;tsqr-communities;tsqr-learning";
     public const string DefaultExchangeSourceAudiences = "tsqr-gateway;tsqr-identity";
     public const string TokenUseClaim = "token_use";
     public const string UserTokenUse = "user";
