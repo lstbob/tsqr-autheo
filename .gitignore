@@ -401,3 +401,6 @@ FodyWeavers.xsd
 # Local NuGet configuration (contains env-var token references)
 NuGet.Config
 nuget.config
+
+# Reqnroll generated code-behind
+*.feature.cs
