@@ -89,6 +89,15 @@ ASPNETCORE_ENVIRONMENT=Development \
 
 OpenAPI is served at `/openapi/v1.json` (or the interactive UI at `/openapi` in dev) when `ASPNETCORE_ENVIRONMENT=Development`.
 
+## Integration tests
+
+The integration tests start the WebApi in memory against a real PostgreSQL 16 container (Testcontainers).
+
+1. Make sure Docker runs.
+2. Make sure the folder `../tsqr-deploy` exists next to this repository. The tests apply the autheo init scripts from `tsqr-deploy/infra`. To use another folder, set the variable `TSQR_DEPLOY_INFRA_DIR`.
+3. Run the integration tests: `dotnet test --filter "FullyQualifiedName~Integration"`.
+4. Run only the unit tests: `dotnet test --filter "FullyQualifiedName!~Integration&Category!=e2e"`. The filter leaves out the e2e tests, which need a running stack and the variable `TSQR_BASE_URL`.
+
 ## Library
 
 The service consumes `TSQR.Common` (shared `Result<T>`, `Error`, `IInteractor<TCommand,TResult>`) from the GitHub Packages feed. A `GITHUB_PACKAGES_TOKEN` is required for the NuGet restore consumed by both local development and the Docker build.

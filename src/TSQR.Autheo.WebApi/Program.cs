@@ -70,3 +70,5 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseTsqrApiDefaults();
 app.Run();
+
+public partial class Program;
