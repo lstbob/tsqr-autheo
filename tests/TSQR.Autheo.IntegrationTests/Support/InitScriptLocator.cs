@@ -11,7 +11,7 @@ public static class InitScriptLocator
         if (!Directory.Exists(directory))
             throw new DirectoryNotFoundException(
                 $"The autheo init script directory '{directory}' does not exist. " +
-                $"Check out tsqr-deploy next to tsqr-autheo or set {DirectoryVariable}.");
+                $"Set {DirectoryVariable} to a folder with the autheo init scripts.");
 
         var scripts = Directory.GetFiles(directory, "*autheo*.sql")
             .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
@@ -30,8 +30,7 @@ public static class InitScriptLocator
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
             return fromEnvironment;
 
-        var root = FindRepositoryRoot();
-        return Path.GetFullPath(Path.Combine(root, "..", "tsqr-deploy", "infra"));
+        return Path.Combine(AppContext.BaseDirectory, "Sql");
     }
 
     public static string FindRepositoryRoot()
