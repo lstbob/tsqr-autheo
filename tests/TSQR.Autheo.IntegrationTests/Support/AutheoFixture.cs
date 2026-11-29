@@ -1,0 +1,88 @@
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace TSQR.Autheo.IntegrationTests;
+
+public sealed class AutheoFixture : IAsyncLifetime
+{
+    private const string DatabaseName = "tsqr_autheo";
+
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16")
+        .WithDatabase(DatabaseName)
+        .Build();
+
+    private readonly List<string> _appliedScripts = [];
+
+    public TestSigningKey SigningKey { get; } = new();
+    public TestTokenFactory Tokens => new(SigningKey);
+    public AutheoWebApplicationFactory Factory { get; private set; } = null!;
+    public string ConnectionString => _container.GetConnectionString();
+    public IReadOnlyList<string> AppliedScripts => _appliedScripts;
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+        await ApplyInitScriptsAsync();
+        Factory = new AutheoWebApplicationFactory(ConnectionString, SigningKey);
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Factory is not null)
+            await Factory.DisposeAsync();
+        await _container.DisposeAsync();
+    }
+
+    public async Task ApplyInitScriptsAsync()
+    {
+        _appliedScripts.Clear();
+        foreach (var path in InitScriptLocator.FindScripts())
+        {
+            var script = "\\set ON_ERROR_STOP on\n" + await File.ReadAllTextAsync(path);
+            var result = await _container.ExecScriptAsync(script);
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException(
+                    $"Init script {Path.GetFileName(path)} failed with exit code {result.ExitCode}: {result.Stderr}");
+            _appliedScripts.Add(Path.GetFileName(path));
+        }
+    }
+
+    public HttpClient CreateClient()
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", UniqueAddress());
+        return client;
+    }
+
+    public async Task<NpgsqlConnection> OpenConnectionAsync()
+    {
+        var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        return connection;
+    }
+
+    public async Task<T?> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        var result = await command.ExecuteScalarAsync();
+        return result is null or DBNull ? default : (T)result;
+    }
+
+    public async Task<int> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return await command.ExecuteNonQueryAsync();
+    }
+
+    private static string UniqueAddress()
+    {
+        var bytes = Guid.NewGuid().ToByteArray();
+        return $"10.{bytes[0]}.{bytes[1]}.{bytes[2]}";
+    }
+}
