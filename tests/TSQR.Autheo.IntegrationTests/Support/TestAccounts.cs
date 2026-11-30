@@ -10,6 +10,8 @@ public static class TestAccounts
 {
     public const string Password = "Integr@tion-1";
 
+    public const string AdminEmail = "integration-admin@integration.test";
+
     public static string NewEmail() => $"{Guid.NewGuid():N}@integration.test";
 
     public static async Task<TestAccount> RegisterAsync(HttpClient client, string? email = null)
