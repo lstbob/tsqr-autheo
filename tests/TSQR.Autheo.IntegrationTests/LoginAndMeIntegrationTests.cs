@@ -8,11 +8,11 @@ namespace TSQR.Autheo.IntegrationTests;
 public sealed class LoginAndMeIntegrationTests(AutheoFixture fixture)
 {
     [Fact]
-    public async Task The_seeded_admin_logs_in()
+    public async Task An_admin_logs_in()
     {
         using var client = fixture.CreateClient();
 
-        var tokens = await TestAccounts.LoginAsync(client, "admin@townssquare.local", "ChangeMe!123");
+        var tokens = await TestAccounts.LoginAsync(client, TestAccounts.AdminEmail, TestAccounts.Password);
 
         Assert.Equal("Admin", tokens.User.Role);
         Assert.False(string.IsNullOrEmpty(tokens.AccessToken));

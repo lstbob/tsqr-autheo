@@ -1,4 +1,5 @@
 using Npgsql;
+using TSQR.Autheo.Application.Services;
 using Testcontainers.PostgreSql;
 
 namespace TSQR.Autheo.IntegrationTests;
@@ -23,6 +24,7 @@ public sealed class AutheoFixture : IAsyncLifetime
     {
         await _container.StartAsync();
         await ApplyInitScriptsAsync();
+        await SeedAdminAsync();
         Factory = new AutheoWebApplicationFactory(ConnectionString, SigningKey);
     }
 
@@ -46,6 +48,17 @@ public sealed class AutheoFixture : IAsyncLifetime
             _appliedScripts.Add(Path.GetFileName(path));
         }
     }
+
+    private Task<int> SeedAdminAsync() =>
+        ExecuteAsync(
+            """
+            INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt)
+            VALUES (@Id, @Email, @Hash, 'Integration Administrator', 'Admin', TRUE, TRUE, now(), now(), NULL)
+            ON CONFLICT (Email) DO NOTHING
+            """,
+            ("Id", Guid.NewGuid()),
+            ("Email", TestAccounts.AdminEmail),
+            ("Hash", new Pbkdf2PasswordHasher().Hash(TestAccounts.Password)));
 
     public HttpClient CreateClient()
     {

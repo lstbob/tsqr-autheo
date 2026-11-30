@@ -39,10 +39,6 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
                 "SELECT to_regclass(@Table) IS NOT NULL", ("Table", table));
             Assert.True(exists, $"The table {table} does not exist.");
         }
-
-        var admin = await fixture.ScalarAsync<string>(
-            "SELECT RoleName FROM Users WHERE Email = 'admin@townssquare.local'");
-        Assert.Equal("Admin", admin);
     }
 
     [Fact]
