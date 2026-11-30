@@ -8,9 +8,11 @@ service.
 The signing key id is published in the JWT `kid` header. Verifiers accept a
 token only when its `kid` matches one of the public keys in their configured key
 ring; a missing or unknown `kid` is rejected. The key ring lets the outgoing key
-keep validating while autheo switches to a new active signing key. The legacy
-shared symmetric key remains supported during the rollout window, but it is
-removed from verifier configuration once all services are on RS256.
+keep validating while autheo switches to a new active signing key. Autheo signs
+with the shared symmetric key (`Jwt:Key`, HS256) only in the Development
+environment. In every other environment autheo does not start without an RSA
+private key. Verifiers keep the symmetric key only until all services are on
+RS256.
 
 ## Audiences and token exchange
 
