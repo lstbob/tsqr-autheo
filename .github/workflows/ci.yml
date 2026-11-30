@@ -12,7 +12,10 @@ permissions:
 jobs:
   ci:
     uses: lstbob/tsqr-deploy/.github/workflows/dotnet-ci.yml@main
+    secrets: inherit
     with:
       solution: TSQR.Autheo.slnx
       dockerfile: Dockerfile
       push-image: true
+      e2e: true
+      e2e-project: tests/TSQR.Autheo.E2E
