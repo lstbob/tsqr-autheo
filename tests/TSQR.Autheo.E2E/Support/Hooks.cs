@@ -5,7 +5,7 @@ namespace TSQR.Autheo.E2E.Support;
 [Binding]
 public sealed class Hooks(ScenarioState state)
 {
-    [BeforeScenario]
+    [BeforeScenario("api")]
     public void StartScenario() =>
         state.Api = new HttpClient { BaseAddress = new Uri(E2EConfig.BaseUrl + "/") };
 
