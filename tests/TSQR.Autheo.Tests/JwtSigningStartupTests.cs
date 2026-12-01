@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -7,6 +8,7 @@ public class JwtSigningStartupTests
 {
     private const string SymmetricKey = "startup-test-symmetric-key-0123456789abc";
     private const string RsaRequiredMessage = "requires an RSA private key outside Development";
+    private static readonly string VerifierPublicKeyPem = CreatePublicKeyPem();
 
     [Theory]
     [InlineData("Production")]
@@ -54,7 +56,17 @@ public class JwtSigningStartupTests
             builder.UseSetting("Jwt:PrivateKey", "");
             builder.UseSetting("Jwt:PrivateKeyBase64", "");
             builder.UseSetting("Jwt:PrivateKeyPath", "");
+            builder.UseSetting("Jwt:PublicKey", VerifierPublicKeyPem);
+            builder.UseSetting("Jwt:PublicKeyBase64", "");
+            builder.UseSetting("Jwt:PublicKeyPath", "");
+            builder.UseSetting("Jwt:PublicKeys", "");
             foreach (var (key, value) in settings)
                 builder.UseSetting(key, value);
         });
+
+    private static string CreatePublicKeyPem()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportSubjectPublicKeyInfoPem();
+    }
 }
