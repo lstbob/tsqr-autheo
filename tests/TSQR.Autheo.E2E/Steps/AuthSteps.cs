@@ -11,6 +11,7 @@ public sealed class AuthSteps(ScenarioState state)
     private const string LoginPath = "/api/auth/login";
     private const string RegisterPath = "/api/auth/register";
     private const string RefreshPath = "/api/auth/refresh";
+    private const string ChangePasswordPath = "/api/auth/change-password";
     private const string ForgotPasswordPath = "/api/auth/forgot-password";
     private const string JwksPath = "/.well-known/jwks.json";
 
@@ -21,6 +22,9 @@ public sealed class AuthSteps(ScenarioState state)
         state.Password = "E2e-Pass-123!";
         state.FullName = "E2E User";
     }
+
+    [Given("the new user has the password {string}")]
+    public void GivenTheNewUserHasThePassword(string password) => state.Password = password;
 
     [Given("the new user is registered")]
     public async Task GivenTheNewUserIsRegistered()
@@ -34,6 +38,25 @@ public sealed class AuthSteps(ScenarioState state)
     {
         await SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword);
         Assert.Equal(200, StatusCode);
+    }
+
+    [When("I change the password of the new user to {string}")]
+    public async Task WhenIChangeThePasswordOfTheNewUserTo(string newPassword)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, ChangePasswordPath.TrimStart('/'))
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { currentPassword = state.Password, newPassword }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", state.AccessToken);
+
+        state.Response?.Dispose();
+        state.Response = await state.Api.SendAsync(request);
+        state.Body = await state.Response.Content.ReadAsStringAsync();
+        state.Json?.Dispose();
+        state.Json = null;
     }
 
     [When("I register the new user")]
@@ -68,6 +91,13 @@ public sealed class AuthSteps(ScenarioState state)
     [When("I request a password reset for the admin")]
     public Task WhenIRequestAPasswordResetForTheAdmin() =>
         PostJson(ForgotPasswordPath, new { email = E2EConfig.AdminEmail });
+
+    [Then("the refresh token from the sign-in is rejected with status {int}")]
+    public async Task ThenTheRefreshTokenFromTheSignInIsRejectedWithStatus(int status)
+    {
+        await PostJson(RefreshPath, new { refreshToken = state.RefreshToken });
+        Assert.Equal(status, StatusCode);
+    }
 
     [Then("the response JSON does not have {string}")]
     public void ThenTheResponseJsonDoesNotHave(string jsonPath) =>

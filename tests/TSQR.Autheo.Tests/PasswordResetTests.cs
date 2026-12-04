@@ -114,13 +114,13 @@ public class PasswordResetTests
         tokenRepo.Tokens.Add(resetToken);
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
 
         var result = await handler.ExecuteAsync(
-            new ResetPasswordCommand(rawToken, "newpass1"));
+            new ResetPasswordCommand(rawToken, "New-Passw0rd-123"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("hashed:newpass1", user.PasswordHash);
+        Assert.Equal("hashed:New-Passw0rd-123", user.PasswordHash);
         Assert.True(resetToken.IsUsed);
         Assert.NotNull(resetToken.UsedAt);
         Assert.Equal(1, uow.SaveCount);
@@ -141,15 +141,15 @@ public class PasswordResetTests
         tokenRepo.Tokens.Add(resetToken);
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
 
         var result = await handler.ExecuteAsync(
-            new ResetPasswordCommand(rawToken, "newpass1"));
+            new ResetPasswordCommand(rawToken, "New-Passw0rd-123"));
 
         Assert.True(result.IsFailure);
         Assert.IsType<ValidationError>(result.Error);
         Assert.False(resetToken.IsUsed);
-        Assert.NotEqual("hashed:newpass1", user.PasswordHash);
+        Assert.NotEqual("hashed:New-Passw0rd-123", user.PasswordHash);
         Assert.Equal(0, uow.SaveCount);
     }
 
@@ -160,7 +160,7 @@ public class PasswordResetTests
         var tokenRepo = new FakePasswordResetTokenRepository();
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
 
         var result = await handler.ExecuteAsync(
             new ResetPasswordCommand("token", "short"));
@@ -169,6 +169,67 @@ public class PasswordResetTests
         Assert.IsType<ValidationError>(result.Error);
         Assert.Equal(0, uow.SaveCount);
     }
+
+    [Fact]
+    public async Task ResetPassword_ValidToken_RevokesAllRefreshTokens()
+    {
+        var user = NewUser("user@example.com");
+        var other = NewUser("other@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var rawToken = PasswordResetTokenSecret.Create();
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        tokenRepo.Tokens.Add(PasswordResetToken.Create(
+            user.Id.Value,
+            PasswordResetTokenSecret.Hash(rawToken),
+            DateTime.UtcNow.AddHours(1)));
+        var refreshRepo = new FakeRefreshTokenRepository();
+        await AddRefreshAsync(refreshRepo, user, "a1");
+        await AddRefreshAsync(refreshRepo, user, "a2");
+        await AddRefreshAsync(refreshRepo, other, "b1");
+        var handler = new ResetPasswordHandler(
+            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), new FakeUnitOfWork());
+
+        var result = await handler.ExecuteAsync(
+            new ResetPasswordCommand(rawToken, "New-Passw0rd-123"));
+
+        Assert.True(result.IsSuccess);
+        var tokens = refreshRepo.Snapshot();
+        Assert.All(tokens.Where(t => t.UserId.Value == user.Id.Value), t => Assert.NotNull(t.RevokedAt));
+        Assert.Null(Assert.Single(tokens, t => t.UserId.Value == other.Id.Value).RevokedAt);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ExpiredToken_RevokesNothing()
+    {
+        var user = NewUser("user@example.com");
+        var userRepo = new FakeUserRepository();
+        userRepo.Users.Add(user);
+        var rawToken = PasswordResetTokenSecret.Create();
+        var tokenRepo = new FakePasswordResetTokenRepository();
+        tokenRepo.Tokens.Add(PasswordResetToken.Create(
+            user.Id.Value,
+            PasswordResetTokenSecret.Hash(rawToken),
+            DateTime.UtcNow.AddMinutes(-1)));
+        var refreshRepo = new FakeRefreshTokenRepository();
+        await AddRefreshAsync(refreshRepo, user, "a1");
+        var handler = new ResetPasswordHandler(
+            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), new FakeUnitOfWork());
+
+        var result = await handler.ExecuteAsync(
+            new ResetPasswordCommand(rawToken, "New-Passw0rd-123"));
+
+        Assert.True(result.IsFailure);
+        Assert.Null(Assert.Single(refreshRepo.Snapshot()).RevokedAt);
+    }
+
+    private static Task AddRefreshAsync(FakeRefreshTokenRepository repo, User user, string hash) =>
+        repo.AddAsync(RefreshToken.Create(
+            new RefreshTokenId(Guid.NewGuid()),
+            user.Id,
+            hash,
+            DateTime.UtcNow.AddDays(7),
+            "127.0.0.1").Value);
 
     private static User NewUser(string email) =>
         User.Create(

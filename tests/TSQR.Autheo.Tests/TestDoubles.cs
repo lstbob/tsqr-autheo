@@ -47,10 +47,22 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
 internal sealed class FakePasswordHasher : IPasswordHasher
 {
+    public const string LegacyPrefix = "legacy:";
+
+    public List<string> VerifiedHashes { get; } = [];
+
+    public string DummyHash => "dummy-hash";
+
     public string Hash(string password) => $"hashed:{password}";
 
-    public bool Verify(string password, string storedHash) =>
-        storedHash == Hash(password);
+    public bool Verify(string password, string storedHash)
+    {
+        VerifiedHashes.Add(storedHash);
+        return storedHash == Hash(password) || storedHash == LegacyPrefix + password;
+    }
+
+    public bool NeedsRehash(string storedHash) =>
+        storedHash.StartsWith(LegacyPrefix, StringComparison.Ordinal);
 }
 
 internal sealed class FakeEmailSender : IEmailSender
@@ -217,6 +229,20 @@ internal sealed class FakeRefreshTokenRepository : IRefreshTokenRepository
         return Task.CompletedTask;
     }
 
+    public Task<int> RevokeAllForUserAsync(
+        UserId userId,
+        string? revokedByIp,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var active = _tokens.Where(t => t.UserId.Value == userId.Value && t.RevokedAt is null).ToList();
+            foreach (var token in active)
+                token.Revoke(revokedByIp);
+            return Task.FromResult(active.Count);
+        }
+    }
+
     public IReadOnlyList<RefreshToken> Snapshot()
     {
         lock (_lock)
@@ -292,4 +318,13 @@ internal sealed class FakeJwtTokenService : IJwtTokenService
         string? expectedAudience = null) => null;
 
     public ClaimsPrincipal? ValidateExchangeToken(string accessToken) => null;
+}
+
+internal sealed class ManualTimeProvider : TimeProvider
+{
+    public DateTimeOffset UtcNow { get; set; } = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => UtcNow;
+
+    public void Advance(TimeSpan by) => UtcNow += by;
 }
