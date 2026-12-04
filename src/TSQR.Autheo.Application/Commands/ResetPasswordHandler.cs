@@ -6,11 +6,12 @@ using TSQR.Common.Results;
 
 namespace TSQR.Autheo.Application.Commands;
 
-public record ResetPasswordCommand(string Token, string NewPassword);
+public record ResetPasswordCommand(string Token, string NewPassword, string? ClientIp = null);
 
 public sealed class ResetPasswordHandler(
     IUserRepository userRepo,
     IPasswordResetTokenRepository tokenRepo,
+    IRefreshTokenRepository refreshRepo,
     IPasswordHasher passwordHasher,
     IUnitOfWork uow)
     : IInteractor<ResetPasswordCommand, Result>
@@ -19,8 +20,9 @@ public sealed class ResetPasswordHandler(
     {
         if (string.IsNullOrWhiteSpace(command.Token))
             return new ValidationError("Token", "Reset token is required.");
-        if (string.IsNullOrWhiteSpace(command.NewPassword) || command.NewPassword.Length < 6)
-            return new ValidationError("NewPassword", "Password must be at least 6 characters.");
+        var policy = PasswordPolicy.Validate(command.NewPassword, "NewPassword");
+        if (policy.IsFailure)
+            return policy.Error;
 
         var tokenHash = PasswordResetTokenSecret.Hash(command.Token.Trim());
         var resetToken = await tokenRepo.GetByTokenHashAsync(tokenHash, ct);
@@ -40,6 +42,7 @@ public sealed class ResetPasswordHandler(
             return changeResult.Error;
 
         await userRepo.UpdateAsync(user, ct);
+        await refreshRepo.RevokeAllForUserAsync(user.Id, command.ClientIp, ct);
 
         resetToken.MarkAsUsed();
         await tokenRepo.UpdateAsync(resetToken, ct);

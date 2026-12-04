@@ -18,8 +18,9 @@ public sealed class RegisterHandler(
         var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
             return new ValidationError("Credentials", "Email and password are required.");
-        if (cmd.Password.Length < 6)
-            return new ValidationError("Password", "Password must be at least 6 characters.");
+        var policy = PasswordPolicy.Validate(cmd.Password, "Password");
+        if (policy.IsFailure)
+            return policy.Error;
         if (string.IsNullOrWhiteSpace(cmd.FullName))
             return new ValidationError("FullName", "Full name is required.");
 
