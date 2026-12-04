@@ -12,6 +12,7 @@ public sealed class LoginHandler(
     IUserRepository userRepo,
     IRefreshTokenRepository refreshRepo,
     IPasswordHasher hasher,
+    ILoginAttemptTracker attempts,
     IJwtTokenService jwt,
     ICommunityResolver communityResolver,
     IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
@@ -22,12 +23,25 @@ public sealed class LoginHandler(
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
             return new ValidationError("Credentials", "Email and password are required.");
 
-        var user = await userRepo.GetByEmailAsync(email, ct);
-        if (user is null || !user.IsActive)
-            return new ValidationError("Credentials", "Invalid email or password.");
+        if (attempts.IsLockedOut(email))
+            return new ValidationError("AccountLocked", "Too many failed sign-in attempts. Try again later.");
 
-        if (!hasher.Verify(cmd.Password, user.PasswordHash))
+        var user = await userRepo.GetByEmailAsync(email, ct);
+        var passwordMatches = hasher.Verify(cmd.Password, user?.PasswordHash ?? hasher.DummyHash);
+        if (user is null || !user.IsActive || !passwordMatches)
+        {
+            attempts.RecordFailure(email);
             return new ValidationError("Credentials", "Invalid email or password.");
+        }
+
+        attempts.Reset(email);
+
+        if (hasher.NeedsRehash(user.PasswordHash))
+        {
+            var rehash = user.ChangePassword(hasher.Hash(cmd.Password));
+            if (rehash.IsFailure)
+                return rehash.Error;
+        }
 
         user.RecordLogin(DateTime.UtcNow);
         await userRepo.UpdateAsync(user, ct);

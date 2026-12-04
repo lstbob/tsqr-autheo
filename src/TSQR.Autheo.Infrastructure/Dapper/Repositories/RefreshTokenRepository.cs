@@ -79,6 +79,23 @@ public sealed class RefreshTokenRepository(ISqlUnitOfWork uow) : IRefreshTokenRe
             throw new ConcurrencyConflictException("RefreshTokens");
     }
 
+    public async Task<int> RevokeAllForUserAsync(
+        UserId userId,
+        string? revokedByIp,
+        CancellationToken cancellationToken = default) =>
+        await uow.Connection.ExecuteAsync(
+            @"UPDATE RefreshTokens
+                 SET RevokedAt = @RevokedAt,
+                     RevokedByIp = @RevokedByIp
+               WHERE UserId = @UserId
+                 AND RevokedAt IS NULL",
+            new
+            {
+                UserId = userId.Value,
+                RevokedAt = DateTime.UtcNow,
+                RevokedByIp = revokedByIp ?? "unknown",
+            });
+
     private static object ToParameters(RefreshToken token) =>
         new
         {

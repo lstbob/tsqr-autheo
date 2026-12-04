@@ -62,8 +62,9 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
         using var client = fixture.CreateClient();
         var account = await TestAccounts.RegisterAsync(client);
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
+        var serviceToken = await TestAccounts.ExchangeForAutheoAsync(client, tokens.AccessToken);
         using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-password", tokens.AccessToken,
+            HttpMethod.Post, "/api/auth/change-password", serviceToken,
             JsonContent.Create(new ChangePasswordRequest(account.Password, NewPassword)));
 
         var change = await client.SendAsync(request);

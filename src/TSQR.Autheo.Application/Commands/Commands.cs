@@ -8,7 +8,7 @@ public record RefreshCommand(string RefreshToken, string? ClientIp);
 
 public record RevokeCommand(string RefreshToken, string? ClientIp);
 
-public record ChangePasswordCommand(Guid UserId, string CurrentPassword, string NewPassword);
+public record ChangePasswordCommand(Guid UserId, string CurrentPassword, string NewPassword, string? ClientIp = null);
 
 public record ChangeEmailCommand(Guid UserId, string NewEmail);
 
