@@ -6,8 +6,8 @@ namespace TSQR.Autheo.Application.Services;
 
 /// <summary>
 /// Builds the signing and validation material for autheo access tokens. RSA
-/// private-key configuration selects RS256; the legacy symmetric key remains
-/// supported for the rollout window.
+/// private-key configuration selects RS256; the symmetric key is allowed only
+/// when <see cref="JwtOptions.AllowSymmetricKey"/> is set.
 /// </summary>
 internal static class JwtKeyMaterial
 {
@@ -23,6 +23,12 @@ internal static class JwtKeyMaterial
 
         if (privatePem is not null)
             return CreateRsaMaterial(options, privatePem);
+
+        if (!options.AllowSymmetricKey)
+        {
+            throw new InvalidOperationException(
+                "JWT signing requires an RSA private key outside Development. Configure Jwt:PrivateKey, Jwt:PrivateKeyBase64 or Jwt:PrivateKeyPath.");
+        }
 
         if (string.IsNullOrWhiteSpace(options.Key) || options.Key.Length < 32)
         {

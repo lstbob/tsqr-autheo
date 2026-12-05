@@ -22,8 +22,11 @@ public sealed class JwtOptions
     public const string ServiceTokenUse = "service";
     public const int DefaultServiceTokenExpirationMinutes = 5;
 
-    /// <summary>Legacy symmetric signing key. Used only when no RSA private key is configured.</summary>
+    /// <summary>Legacy symmetric signing key. Used only in Development when no RSA private key is configured.</summary>
     public string Key { get; set; } = string.Empty;
+
+    /// <summary>Allows the symmetric <see cref="Key"/> when no RSA private key is configured. The host sets it from the environment.</summary>
+    public bool AllowSymmetricKey { get; set; }
 
     /// <summary>PEM-encoded RSA private key. Prefer <see cref="PrivateKeyPath"/> or <see cref="PrivateKeyBase64"/> in deployment.</summary>
     public string PrivateKey { get; set; } = string.Empty;

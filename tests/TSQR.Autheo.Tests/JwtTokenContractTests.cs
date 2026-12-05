@@ -20,6 +20,7 @@ public class JwtTokenContractTests
         var service = new JwtTokenService(Options.Create(new JwtOptions
         {
             Key = "test-key-at-least-32-characters-long!!",
+            AllowSymmetricKey = true,
             Issuer = "tsqr-autheo",
             Audience = "tsqr-services",
             UserAudience = "tsqr-services",
@@ -63,6 +64,7 @@ public class JwtTokenContractTests
         var service = new JwtTokenService(Options.Create(new JwtOptions
         {
             Key = "test-key-at-least-32-characters-long!!",
+            AllowSymmetricKey = true,
             Issuer = "tsqr-autheo",
             Audience = "tsqr-services",
             UserAudience = "tsqr-services",
