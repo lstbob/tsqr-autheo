@@ -1,6 +1,8 @@
 using System.Net;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using TSQR.Autheo.WebApi.RateLimiting;
@@ -115,6 +117,32 @@ public sealed class RateLimitingOptionsTests
         var partition = AuthRateLimitPolicies.LoginPartition(new DefaultHttpContext(), new RateLimitingOptions().Login);
 
         Assert.Equal("unknown", partition.PartitionKey);
+    }
+
+    [Theory]
+    [InlineData("Login", "/api/auth/login", 2)]
+    [InlineData("ForgotPassword", "/api/auth/forgot-password", 1)]
+    [InlineData("Register", "/api/auth/register", 3)]
+    public async Task Configured_limits_reach_the_registered_policies(string policy, string path, int limit)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=autheo_startup_test");
+            builder.UseSetting("Jwt:Key", "startup-test-symmetric-key-0123456789abc");
+            builder.UseSetting($"RateLimiting:{policy}:PermitLimit", limit.ToString());
+            builder.UseSetting($"RateLimiting:{policy}:WindowSeconds", "600");
+        });
+        using var client = factory.CreateClient();
+
+        for (var i = 0; i < limit; i++)
+        {
+            using var allowed = await client.PostAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, allowed.StatusCode);
+        }
+
+        using var rejected = await client.PostAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.NotEqual(HttpStatusCode.BadRequest, rejected.StatusCode);
     }
 
     private static RateLimitingOptions Bind(params (string Key, string Value)[] settings)
