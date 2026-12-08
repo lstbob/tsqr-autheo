@@ -13,7 +13,7 @@ public sealed class RateLimitPolicyTests
     [Fact]
     public void LoginPolicy_AllowsFiveRequestsPerWindow()
     {
-        using var limiter = CreateLimiter(AuthRateLimitPolicies.LoginPartition);
+        using var limiter = CreateLimiter(c => AuthRateLimitPolicies.LoginPartition(c, new RateLimitingOptions().Login));
 
         AssertPermitLimit(limiter, expectedPermits: 5);
     }
@@ -21,7 +21,7 @@ public sealed class RateLimitPolicyTests
     [Fact]
     public void ForgotPasswordPolicy_AllowsThreeRequestsPerWindow()
     {
-        using var limiter = CreateLimiter(AuthRateLimitPolicies.ForgotPasswordPartition);
+        using var limiter = CreateLimiter(c => AuthRateLimitPolicies.ForgotPasswordPartition(c, new RateLimitingOptions().ForgotPassword));
 
         AssertPermitLimit(limiter, expectedPermits: 3);
     }
@@ -29,7 +29,7 @@ public sealed class RateLimitPolicyTests
     [Fact]
     public void RegisterPolicy_AllowsFiveRequestsPerWindow()
     {
-        using var limiter = CreateLimiter(AuthRateLimitPolicies.RegisterPartition);
+        using var limiter = CreateLimiter(c => AuthRateLimitPolicies.RegisterPartition(c, new RateLimitingOptions().Register));
 
         AssertPermitLimit(limiter, expectedPermits: 5);
     }
@@ -42,8 +42,8 @@ public sealed class RateLimitPolicyTests
         var second = new DefaultHttpContext();
         second.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.11");
 
-        var firstPartition = AuthRateLimitPolicies.LoginPartition(first);
-        var secondPartition = AuthRateLimitPolicies.LoginPartition(second);
+        var firstPartition = AuthRateLimitPolicies.LoginPartition(first, new RateLimitingOptions().Login);
+        var secondPartition = AuthRateLimitPolicies.LoginPartition(second, new RateLimitingOptions().Login);
 
         Assert.NotEqual(firstPartition.PartitionKey, secondPartition.PartitionKey);
     }

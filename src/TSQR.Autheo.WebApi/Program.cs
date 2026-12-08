@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
@@ -31,7 +33,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
-builder.Services.AddRateLimiter(AuthRateLimitPolicies.Configure);
+builder.Services.AddOptions<RateLimitingOptions>()
+    .Bind(builder.Configuration.GetSection(RateLimitingOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<RateLimitingOptions>, RateLimitingOptionsValidator>();
+builder.Services.AddRateLimiter(_ => { });
+builder.Services.AddOptions<RateLimiterOptions>()
+    .Configure<IOptions<RateLimitingOptions>>((options, limits) =>
+        AuthRateLimitPolicies.Configure(options, limits.Value));
 
 builder.Services.Configure<ToolLibraryOptions>(
     builder.Configuration.GetSection("ToolLibrary"));

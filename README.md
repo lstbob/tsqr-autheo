@@ -56,6 +56,12 @@ Environment variables:
 | `Jwt__ServiceAudiences` | Semicolon-separated audiences the gateway may exchange for |
 | `Jwt__ExchangeSourceAudiences` | Audiences accepted by `/internal/auth/exchange` (`tsqr-gateway;tsqr-identity`) |
 | `Jwt__ServiceTokenExpirationMinutes` | Exchanged service-token lifetime (default `5`) |
+| `RateLimiting__Login__PermitLimit` | Login requests allowed per window per client address (default `5`), must be greater than 0 |
+| `RateLimiting__Login__WindowSeconds` | Login window length in seconds (default `60`), must be greater than 0 |
+| `RateLimiting__ForgotPassword__PermitLimit` | Forgot-password requests allowed per window per client address (default `3`), must be greater than 0 |
+| `RateLimiting__ForgotPassword__WindowSeconds` | Forgot-password window length in seconds (default `60`), must be greater than 0 |
+| `RateLimiting__Register__PermitLimit` | Register requests allowed per window per client address (default `5`), must be greater than 0 |
+| `RateLimiting__Register__WindowSeconds` | Register window length in seconds (default `3600`), must be greater than 0 |
 | `InternalApi__Key` | Shared service key required by `/change-email` and `/internal/auth/exchange`; callers send it as `X-Internal-Api-Key` |
 | `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/portal/reset-password`) |
 | `Email__LogResetToken` | Local-dev only: log the raw reset token when no SMTP server is configured. Never enable in production |
