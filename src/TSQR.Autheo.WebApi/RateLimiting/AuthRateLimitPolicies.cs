@@ -9,21 +9,21 @@ public static class AuthRateLimitPolicies
     public const string ForgotPassword = "auth-forgot-password";
     public const string Register = "auth-register";
 
-    public static void Configure(RateLimiterOptions options)
+    public static void Configure(RateLimiterOptions options, RateLimitingOptions limits)
     {
-        options.AddPolicy(Login, LoginPartition);
-        options.AddPolicy(ForgotPassword, ForgotPasswordPartition);
-        options.AddPolicy(Register, RegisterPartition);
+        options.AddPolicy<string>(Login, context => LoginPartition(context, limits.Login));
+        options.AddPolicy<string>(ForgotPassword, context => ForgotPasswordPartition(context, limits.ForgotPassword));
+        options.AddPolicy<string>(Register, context => RegisterPartition(context, limits.Register));
     }
 
-    public static RateLimitPartition<string> LoginPartition(HttpContext context) =>
-        CreatePartition(context, permitLimit: 5, window: TimeSpan.FromMinutes(1));
+    public static RateLimitPartition<string> LoginPartition(HttpContext context, FixedWindowLimitOptions limit) =>
+        CreatePartition(context, limit.PermitLimit, limit.Window);
 
-    public static RateLimitPartition<string> ForgotPasswordPartition(HttpContext context) =>
-        CreatePartition(context, permitLimit: 3, window: TimeSpan.FromMinutes(1));
+    public static RateLimitPartition<string> ForgotPasswordPartition(HttpContext context, FixedWindowLimitOptions limit) =>
+        CreatePartition(context, limit.PermitLimit, limit.Window);
 
-    public static RateLimitPartition<string> RegisterPartition(HttpContext context) =>
-        CreatePartition(context, permitLimit: 5, window: TimeSpan.FromHours(1));
+    public static RateLimitPartition<string> RegisterPartition(HttpContext context, FixedWindowLimitOptions limit) =>
+        CreatePartition(context, limit.PermitLimit, limit.Window);
 
     private static RateLimitPartition<string> CreatePartition(
         HttpContext context,
