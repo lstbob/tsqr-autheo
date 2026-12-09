@@ -1,0 +1,59 @@
+using System.Collections.Concurrent;
+
+namespace TSQR.Autheo.Application.Services;
+
+public interface ILoginAttemptTracker
+{
+    bool IsLockedOut(string email);
+    void RecordFailure(string email);
+    void Reset(string email);
+}
+
+public sealed class InMemoryLoginAttemptTracker(AccountLockoutOptions options, TimeProvider time)
+    : ILoginAttemptTracker
+{
+    private sealed record Entry(int Failures, DateTimeOffset WindowStart, DateTimeOffset LockedUntil);
+
+    private readonly ConcurrentDictionary<string, Entry> _entries = new();
+
+    public bool IsLockedOut(string email) =>
+        _entries.TryGetValue(Normalise(email), out var e) && e.LockedUntil > time.GetUtcNow();
+
+    public void RecordFailure(string email)
+    {
+        var now = time.GetUtcNow();
+        _entries.AddOrUpdate(
+            Normalise(email),
+            _ => Next(null, now),
+            (_, existing) => Next(existing, now));
+        Prune(now);
+    }
+
+    public void Reset(string email) => _entries.TryRemove(Normalise(email), out _);
+
+    private static string Normalise(string email) => email.Trim().ToLowerInvariant();
+
+    private Entry Next(Entry? existing, DateTimeOffset now)
+    {
+        var failures = existing is null || now - existing.WindowStart >= options.FailureWindow
+            ? 1
+            : existing.Failures + 1;
+        var windowStart = failures == 1 ? now : existing!.WindowStart;
+        var lockedUntil = existing?.LockedUntil ?? DateTimeOffset.MinValue;
+        if (failures >= options.MaxFailedAttempts)
+        {
+            lockedUntil = now + options.LockoutDuration;
+            failures = 0;
+        }
+        return new Entry(failures, windowStart, lockedUntil);
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        foreach (var (key, e) in _entries)
+        {
+            if (e.LockedUntil <= now && now - e.WindowStart >= options.FailureWindow)
+                _entries.TryRemove(new KeyValuePair<string, Entry>(key, e));
+        }
+    }
+}

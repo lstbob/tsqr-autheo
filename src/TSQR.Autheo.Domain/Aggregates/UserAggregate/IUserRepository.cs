@@ -24,4 +24,6 @@ public interface IRefreshTokenRepository
     /// Persists non-rotation state changes such as revocation/reuse markers.
     /// </summary>
     Task UpdateAsync(RefreshToken token, CancellationToken cancellationToken = default);
+
+    Task<int> RevokeAllForUserAsync(UserId userId, string revokedByIp, CancellationToken cancellationToken = default);
 }

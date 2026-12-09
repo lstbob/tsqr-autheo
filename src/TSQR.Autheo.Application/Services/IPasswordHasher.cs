@@ -7,19 +7,38 @@ public interface IPasswordHasher
 {
     string Hash(string password);
     bool Verify(string password, string storedHash);
+    bool NeedsRehash(string storedHash);
+    string DummyHash { get; }
 }
 
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher
 {
     private const int SaltSize = 16;
     private const int HashSize = 32;
-    private const int Iterations = 100_000;
+    public const int DefaultIterations = 600_000;
+
+    private readonly int _iterations;
+    private readonly Lazy<string> _dummyHash;
+
+    public Pbkdf2PasswordHasher(int iterations = DefaultIterations)
+    {
+        _iterations = iterations;
+        _dummyHash = new Lazy<string>(() => Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+    }
+
+    public string DummyHash => _dummyHash.Value;
+
+    public bool NeedsRehash(string storedHash)
+    {
+        var parts = (storedHash ?? "").Split('.', 3);
+        return parts.Length != 3 || !int.TryParse(parts[0], out var iter) || iter < _iterations;
+    }
 
     public string Hash(string password)
     {
         var salt = RandomNumberGenerator.GetBytes(SaltSize);
-        var hash = KeyDerivation.Pbkdf2(password, salt, KeyDerivationPrf.HMACSHA256, Iterations, HashSize);
-        return $"{Iterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
+        var hash = KeyDerivation.Pbkdf2(password, salt, KeyDerivationPrf.HMACSHA256, _iterations, HashSize);
+        return $"{_iterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
     }
 
     public bool Verify(string password, string storedHash)
