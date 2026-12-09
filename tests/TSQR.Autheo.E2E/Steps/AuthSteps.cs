@@ -12,6 +12,8 @@ public sealed class AuthSteps(ScenarioState state)
     private const string RegisterPath = "/api/auth/register";
     private const string RefreshPath = "/api/auth/refresh";
     private const string ForgotPasswordPath = "/api/auth/forgot-password";
+    private const string ResetPasswordPath = "/api/auth/reset-password";
+    private const string ChangePasswordPath = "/api/auth/change-password";
     private const string JwksPath = "/.well-known/jwks.json";
 
     [Given("a new user with a unique email")]
@@ -34,6 +36,51 @@ public sealed class AuthSteps(ScenarioState state)
     {
         await SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword);
         Assert.Equal(200, StatusCode);
+    }
+
+    [Given("a newly registered user who is signed in")]
+    public async Task GivenANewlyRegisteredUserWhoIsSignedIn()
+    {
+        GivenANewUserWithAUniqueEmail();
+        await RegisterNewUser();
+        Assert.Equal(200, StatusCode);
+        await SignIn(state.Email!, state.Password!);
+        Assert.Equal(200, StatusCode);
+    }
+
+    [When("I send a password reset with any token and the new password {string}")]
+    public Task WhenISendAPasswordResetWithAnyTokenAndTheNewPassword(string newPassword) =>
+        PostJson(ResetPasswordPath, new { token = Guid.NewGuid().ToString("N"), newPassword });
+
+    [When("the user changes the password to {string}")]
+    public async Task WhenTheUserChangesThePasswordTo(string newPassword)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, ChangePasswordPath.TrimStart('/'))
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { currentPassword = state.Password, newPassword }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", state.AccessToken);
+
+        state.Response?.Dispose();
+        state.Response = await state.Api.SendAsync(request);
+        state.Body = await state.Response.Content.ReadAsStringAsync();
+        state.Json?.Dispose();
+        state.Json = null;
+        Assert.Equal(200, StatusCode);
+    }
+
+    [When("the user refreshes with the refresh token from before the change")]
+    public Task WhenTheUserRefreshesWithTheRefreshTokenFromBeforeTheChange() =>
+        PostJson(RefreshPath, new { refreshToken = state.RefreshToken });
+
+    [Then("the error message is {string}")]
+    public void ThenTheErrorMessageIs(string message)
+    {
+        Assert.True(TryResolve("message", out var element), "The response JSON has no \"message\".");
+        Assert.Equal(message, element.GetString());
     }
 
     [When("I register the new user")]
