@@ -15,7 +15,9 @@ public static class DependencyInjection
     {
         services.AddSingleton<IPasswordHasher>(_ => new Pbkdf2PasswordHasher());
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(new AccountLockoutOptions());
+        services.AddOptions<AccountLockoutOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AccountLockoutOptions>, AccountLockoutOptionsValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<AccountLockoutOptions>>().Value);
         services.AddSingleton<ILoginAttemptTracker, InMemoryLoginAttemptTracker>();
         // JwtOptions is bound from configuration (IOptions<JwtOptions>) in the
         // WebApi Program.cs — registering it here would override the configured

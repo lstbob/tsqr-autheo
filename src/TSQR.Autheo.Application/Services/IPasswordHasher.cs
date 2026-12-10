@@ -18,15 +18,15 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
     public const int DefaultIterations = 600_000;
 
     private readonly int _iterations;
-    private readonly Lazy<string> _dummyHash;
+    private readonly string _dummyHash;
 
     public Pbkdf2PasswordHasher(int iterations = DefaultIterations)
     {
         _iterations = iterations;
-        _dummyHash = new Lazy<string>(() => Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+        _dummyHash = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
     }
 
-    public string DummyHash => _dummyHash.Value;
+    public string DummyHash => _dummyHash;
 
     public bool NeedsRehash(string storedHash)
     {

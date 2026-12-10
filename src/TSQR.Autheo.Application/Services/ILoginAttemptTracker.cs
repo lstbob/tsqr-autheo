@@ -16,6 +16,7 @@ public sealed class InMemoryLoginAttemptTracker(AccountLockoutOptions options, T
 
     private readonly ConcurrentDictionary<string, Entry> _entries = new();
     private readonly object _gate = new();
+    private DateTimeOffset _nextPrune = DateTimeOffset.MinValue;
 
     public bool IsLockedOut(string email) =>
         _entries.TryGetValue(Normalise(email), out var e) && e.LockedUntil > time.GetUtcNow();
@@ -55,6 +56,9 @@ public sealed class InMemoryLoginAttemptTracker(AccountLockoutOptions options, T
 
     private void Prune(DateTimeOffset now)
     {
+        if (now < _nextPrune)
+            return;
+        _nextPrune = now + options.FailureWindow;
         foreach (var (key, e) in _entries)
         {
             if (e.LockedUntil <= now && now - e.WindowStart >= options.FailureWindow)
