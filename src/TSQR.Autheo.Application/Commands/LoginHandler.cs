@@ -17,11 +17,16 @@ public sealed class LoginHandler(
     ILoginAttemptTracker attempts,
     IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
 {
+    private const int MaxEmailLength = 254;
+
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(LoginCommand cmd, CancellationToken ct = default)
     {
         var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
             return new ValidationError("Credentials", "Email and password are required.");
+
+        if (email.Length > MaxEmailLength)
+            return new ValidationError("Credentials", "Invalid email or password.");
 
         if (!attempts.TryBeginAttempt(email))
             return new ValidationError("Credentials", "Too many failed sign-in attempts. Try again later.");

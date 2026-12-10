@@ -59,6 +59,8 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
             return false;
         }
         var actual = KeyDerivation.Pbkdf2(password, salt, KeyDerivationPrf.HMACSHA256, iter, expected.Length);
+        if (iter > 0 && iter < _iterations)
+            KeyDerivation.Pbkdf2(password, salt, KeyDerivationPrf.HMACSHA256, _iterations - iter, expected.Length);
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 }

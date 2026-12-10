@@ -10,7 +10,8 @@ public sealed class ChangePasswordHandler(
     IUserRepository userRepo,
     IRefreshTokenRepository refreshRepo,
     IPasswordHasher hasher,
-    IUnitOfWork uow) : IInteractor<ChangePasswordCommand, Result>
+    IUnitOfWork uow,
+    ILoginAttemptTracker? attempts = null) : IInteractor<ChangePasswordCommand, Result>
 {
     public async Task<Result> ExecuteAsync(ChangePasswordCommand cmd, CancellationToken ct = default)
     {
@@ -22,8 +23,14 @@ public sealed class ChangePasswordHandler(
         if (user is null)
             return new NotFoundError("UserNotFound", "User not found.");
 
+        var attemptKey = "change-password:" + user.Id.Value;
+        if (attempts is not null && !attempts.TryBeginAttempt(attemptKey))
+            return new ValidationError("CurrentPassword", "Too many failed attempts. Try again later.");
+
         if (!hasher.Verify(cmd.CurrentPassword, user.PasswordHash))
             return new ValidationError("CurrentPassword", "Current password is incorrect.");
+
+        attempts?.Reset(attemptKey);
 
         var changeResult = user.ChangePassword(hasher.Hash(cmd.NewPassword));
         if (changeResult.IsFailure)

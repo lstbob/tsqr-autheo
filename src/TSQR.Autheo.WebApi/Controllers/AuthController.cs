@@ -99,6 +99,7 @@ public sealed class AuthController(
     }
 
     [Authorize]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     [HttpPost("change-password")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
