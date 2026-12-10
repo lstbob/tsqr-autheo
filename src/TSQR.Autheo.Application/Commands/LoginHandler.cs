@@ -14,20 +14,35 @@ public sealed class LoginHandler(
     IPasswordHasher hasher,
     IJwtTokenService jwt,
     ICommunityResolver communityResolver,
+    ILoginAttemptTracker attempts,
     IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
 {
+    private const int MaxEmailLength = 254;
+
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(LoginCommand cmd, CancellationToken ct = default)
     {
         var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
             return new ValidationError("Credentials", "Email and password are required.");
 
-        var user = await userRepo.GetByEmailAsync(email, ct);
-        if (user is null || !user.IsActive)
+        if (email.Length > MaxEmailLength)
             return new ValidationError("Credentials", "Invalid email or password.");
 
-        if (!hasher.Verify(cmd.Password, user.PasswordHash))
+        if (!attempts.TryBeginAttempt(email))
+            return new ValidationError("Credentials", "Too many failed sign-in attempts. Try again later.");
+
+        var user = await userRepo.GetByEmailAsync(email, ct);
+        var verified = hasher.Verify(cmd.Password, user?.PasswordHash ?? hasher.DummyHash);
+        if (user is null || !user.IsActive || !verified)
             return new ValidationError("Credentials", "Invalid email or password.");
+
+        attempts.Reset(email);
+        if (hasher.NeedsRehash(user.PasswordHash))
+        {
+            var rehash = user.ChangePassword(hasher.Hash(cmd.Password));
+            if (rehash.IsFailure)
+                return rehash.Error;
+        }
 
         user.RecordLogin(DateTime.UtcNow);
         await userRepo.UpdateAsync(user, ct);

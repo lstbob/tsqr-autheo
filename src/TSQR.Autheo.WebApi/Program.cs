@@ -58,6 +58,8 @@ builder.Services.AddHttpClient<ICommunityResolver, ToolLibraryCommunityResolver>
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 
+builder.Services.AddOptions<AccountLockoutOptions>()
+    .Bind(builder.Configuration.GetSection(AccountLockoutOptions.SectionName));
 builder.Services.AddAutheoApplication();
 
 var connectionString =
