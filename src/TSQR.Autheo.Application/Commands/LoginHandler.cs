@@ -23,16 +23,13 @@ public sealed class LoginHandler(
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
             return new ValidationError("Credentials", "Email and password are required.");
 
-        if (attempts.IsLockedOut(email))
+        if (!attempts.TryBeginAttempt(email))
             return new ValidationError("Credentials", "Too many failed sign-in attempts. Try again later.");
 
         var user = await userRepo.GetByEmailAsync(email, ct);
         var verified = hasher.Verify(cmd.Password, user?.PasswordHash ?? hasher.DummyHash);
         if (user is null || !user.IsActive || !verified)
-        {
-            attempts.RecordFailure(email);
             return new ValidationError("Credentials", "Invalid email or password.");
-        }
 
         attempts.Reset(email);
         if (hasher.NeedsRehash(user.PasswordHash))

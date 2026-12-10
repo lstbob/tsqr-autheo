@@ -5,7 +5,7 @@ namespace TSQR.Autheo.Application.Services;
 public interface ILoginAttemptTracker
 {
     bool IsLockedOut(string email);
-    void RecordFailure(string email);
+    bool TryBeginAttempt(string email);
     void Reset(string email);
 }
 
@@ -15,18 +15,23 @@ public sealed class InMemoryLoginAttemptTracker(AccountLockoutOptions options, T
     private sealed record Entry(int Failures, DateTimeOffset WindowStart, DateTimeOffset LockedUntil);
 
     private readonly ConcurrentDictionary<string, Entry> _entries = new();
+    private readonly object _gate = new();
 
     public bool IsLockedOut(string email) =>
         _entries.TryGetValue(Normalise(email), out var e) && e.LockedUntil > time.GetUtcNow();
 
-    public void RecordFailure(string email)
+    public bool TryBeginAttempt(string email)
     {
-        var now = time.GetUtcNow();
-        _entries.AddOrUpdate(
-            Normalise(email),
-            _ => Next(null, now),
-            (_, existing) => Next(existing, now));
-        Prune(now);
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            var key = Normalise(email);
+            if (_entries.TryGetValue(key, out var current) && current.LockedUntil > now)
+                return false;
+            _entries[key] = Next(current, now);
+            Prune(now);
+            return true;
+        }
     }
 
     public void Reset(string email) => _entries.TryRemove(Normalise(email), out _);

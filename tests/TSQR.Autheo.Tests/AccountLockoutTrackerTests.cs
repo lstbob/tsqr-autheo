@@ -15,10 +15,10 @@ public class AccountLockoutTrackerTests
         var tracker = NewTracker();
 
         for (var i = 0; i < 4; i++)
-            tracker.RecordFailure("a@example.com");
+            tracker.TryBeginAttempt("a@example.com");
         Assert.False(tracker.IsLockedOut("a@example.com"));
 
-        tracker.RecordFailure("a@example.com");
+        tracker.TryBeginAttempt("a@example.com");
         Assert.True(tracker.IsLockedOut("a@example.com"));
         Assert.False(tracker.IsLockedOut("b@example.com"));
     }
@@ -28,10 +28,10 @@ public class AccountLockoutTrackerTests
     {
         var tracker = NewTracker();
         for (var i = 0; i < 4; i++)
-            tracker.RecordFailure("a@example.com");
+            tracker.TryBeginAttempt("a@example.com");
 
         _time.Advance(TimeSpan.FromMinutes(16));
-        tracker.RecordFailure("a@example.com");
+        tracker.TryBeginAttempt("a@example.com");
 
         Assert.False(tracker.IsLockedOut("a@example.com"));
     }
@@ -41,7 +41,7 @@ public class AccountLockoutTrackerTests
     {
         var tracker = NewTracker();
         for (var i = 0; i < 5; i++)
-            tracker.RecordFailure("a@example.com");
+            tracker.TryBeginAttempt("a@example.com");
 
         _time.Advance(TimeSpan.FromMinutes(14));
         Assert.True(tracker.IsLockedOut("a@example.com"));
@@ -55,11 +55,11 @@ public class AccountLockoutTrackerTests
     {
         var tracker = NewTracker();
         for (var i = 0; i < 4; i++)
-            tracker.RecordFailure("a@example.com");
+            tracker.TryBeginAttempt("a@example.com");
 
         tracker.Reset("a@example.com");
         for (var i = 0; i < 4; i++)
-            tracker.RecordFailure("a@example.com");
+            tracker.TryBeginAttempt("a@example.com");
 
         Assert.False(tracker.IsLockedOut("a@example.com"));
     }
@@ -69,8 +69,33 @@ public class AccountLockoutTrackerTests
     {
         var tracker = NewTracker();
         for (var i = 0; i < 5; i++)
-            tracker.RecordFailure(i % 2 == 0 ? "A@Example.com" : "a@example.com");
+            tracker.TryBeginAttempt(i % 2 == 0 ? "A@Example.com" : "a@example.com");
 
         Assert.True(tracker.IsLockedOut("a@example.com"));
+    }
+
+    [Fact]
+    public void SixthAttemptWithinLock_IsRefused()
+    {
+        var tracker = NewTracker();
+        for (var i = 0; i < 5; i++)
+            Assert.True(tracker.TryBeginAttempt("a@example.com"));
+
+        Assert.False(tracker.TryBeginAttempt("a@example.com"));
+    }
+
+    [Fact]
+    public void ParallelAttempts_AdmitNoMoreThanTheLimit()
+    {
+        var tracker = NewTracker();
+        var admitted = 0;
+
+        Parallel.For(0, 200, _ =>
+        {
+            if (tracker.TryBeginAttempt(" A@Example.com "))
+                Interlocked.Increment(ref admitted);
+        });
+
+        Assert.Equal(5, admitted);
     }
 }
