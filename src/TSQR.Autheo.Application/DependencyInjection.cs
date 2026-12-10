@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Commands;
 using TSQR.Autheo.Application.Services;
@@ -12,7 +13,12 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddAutheoApplication(this IServiceCollection services)
     {
-        services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<IPasswordHasher>(_ => new Pbkdf2PasswordHasher());
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddOptions<AccountLockoutOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AccountLockoutOptions>, AccountLockoutOptionsValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<AccountLockoutOptions>>().Value);
+        services.AddSingleton<ILoginAttemptTracker, InMemoryLoginAttemptTracker>();
         // JwtOptions is bound from configuration (IOptions<JwtOptions>) in the
         // WebApi Program.cs — registering it here would override the configured
         // values with empty defaults.

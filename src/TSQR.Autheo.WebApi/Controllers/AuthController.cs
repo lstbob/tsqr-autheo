@@ -99,6 +99,7 @@ public sealed class AuthController(
     }
 
     [Authorize]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     [HttpPost("change-password")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -110,7 +111,7 @@ public sealed class AuthController(
         if (sub is null || !Guid.TryParse(sub, out var uid))
             return Unauthorized();
 
-        var result = await changePassword.ExecuteAsync(new ChangePasswordCommand(uid, req.CurrentPassword, req.NewPassword), ct);
+        var result = await changePassword.ExecuteAsync(new ChangePasswordCommand(uid, req.CurrentPassword, req.NewPassword, ClientIp), ct);
         return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 
@@ -154,7 +155,7 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest req, CancellationToken ct)
     {
-        var result = await resetPassword.ExecuteAsync(new ResetPasswordCommand(req.Token, req.NewPassword), ct);
+        var result = await resetPassword.ExecuteAsync(new ResetPasswordCommand(req.Token, req.NewPassword, ClientIp), ct);
         return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 

@@ -47,10 +47,33 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
 internal sealed class FakePasswordHasher : IPasswordHasher
 {
+    public const string LegacyPrefix = "legacy:";
+
+    public List<string> VerifiedHashes { get; } = [];
+
+    public int VerifyCalls => VerifiedHashes.Count;
+
+    public string DummyHash => "hashed:dummy-not-a-password";
+
     public string Hash(string password) => $"hashed:{password}";
 
-    public bool Verify(string password, string storedHash) =>
-        storedHash == Hash(password);
+    public bool Verify(string password, string storedHash)
+    {
+        VerifiedHashes.Add(storedHash);
+        return storedHash == Hash(password) || storedHash == LegacyPrefix + password;
+    }
+
+    public bool NeedsRehash(string storedHash) =>
+        storedHash.StartsWith(LegacyPrefix, StringComparison.Ordinal);
+}
+
+internal sealed class ManualTimeProvider : TimeProvider
+{
+    private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now += by;
 }
 
 internal sealed class FakeEmailSender : IEmailSender
@@ -127,6 +150,26 @@ internal sealed class FakeRefreshTokenRepository : IRefreshTokenRepository
 
     public int AddCount { get; private set; }
     public int RotationAttempts { get; private set; }
+    public int RevokeAllCount { get; private set; }
+
+    public Task<int> RevokeAllForUserAsync(
+        UserId userId,
+        string revokedByIp,
+        CancellationToken cancellationToken = default)
+    {
+        var revoked = 0;
+        lock (_lock)
+        {
+            RevokeAllCount++;
+            foreach (var token in _tokens.Where(t => t.UserId.Value == userId.Value && t.RevokedAt is null))
+            {
+                token.Revoke(revokedByIp);
+                revoked++;
+            }
+        }
+
+        return Task.FromResult(revoked);
+    }
 
     public Task<RefreshToken?> GetByIdAsync(
         Guid id,
