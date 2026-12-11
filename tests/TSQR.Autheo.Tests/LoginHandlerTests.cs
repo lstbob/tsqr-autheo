@@ -27,6 +27,7 @@ public class LoginHandlerTests
             hasher,
             jwt,
             resolver,
+            new StaticRoleGrantSource(),
             new InMemoryLoginAttemptTracker(new AccountLockoutOptions(), TimeProvider.System),
             new FakeUnitOfWork());
 
@@ -59,6 +60,7 @@ public class LoginHandlerTests
             hasher,
             jwt,
             resolver,
+            new StaticRoleGrantSource(),
             new InMemoryLoginAttemptTracker(new AccountLockoutOptions(), TimeProvider.System),
             new FakeUnitOfWork());
 
