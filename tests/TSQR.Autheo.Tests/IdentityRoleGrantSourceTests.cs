@@ -105,6 +105,7 @@ public class IdentityRoleGrantSourceTests
     [InlineData("not json")]
     [InlineData("null")]
     [InlineData("{}")]
+    [InlineData("{\"grants\":[null]}")]
     public async Task ReturnsIdentityUnavailableOnInvalidJson(string body)
     {
         var result = await Create(new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -138,7 +139,6 @@ public class IdentityRoleGrantSourceTests
             new HttpClient(handler) { BaseAddress = new Uri("http://identity:8080/") },
             Options.Create(new IdentityServiceOptions
             {
-                BaseUrl = "http://identity:8080/",
                 InternalApiKey = "internal-secret",
             }),
             NullLogger<IdentityRoleGrantSource>.Instance);

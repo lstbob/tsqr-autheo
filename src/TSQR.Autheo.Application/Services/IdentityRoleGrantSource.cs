@@ -46,13 +46,13 @@ public sealed class IdentityRoleGrantSource(
             }
 
             var payload = await response.Content.ReadFromJsonAsync<GrantsResponse>(ct);
-            if (payload?.Grants is null)
+            if (payload?.Grants is null || payload.Grants.Any(grant => grant is null))
             {
-                logger.LogWarning("Identity grants response has no grants.");
+                logger.LogWarning("Identity grants response has no grants or a null grant.");
                 return Unavailable();
             }
 
-            return AccessGrants.Compose(payload.Grants, communityId);
+            return AccessGrants.Compose(payload.Grants.OfType<RoleGrant>(), communityId);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -69,10 +69,15 @@ public sealed class IdentityRoleGrantSource(
             logger.LogWarning("Identity grants response is not valid JSON.");
             return Unavailable();
         }
+        catch (InvalidOperationException)
+        {
+            logger.LogWarning("Identity grants response content cannot be read.");
+            return Unavailable();
+        }
     }
 
     private static DependencyUnavailableError Unavailable() =>
         new("identity_unavailable", "Access grants are unavailable. Try again later.");
 
-    private sealed record GrantsResponse(IReadOnlyList<RoleGrant>? Grants);
+    private sealed record GrantsResponse(IReadOnlyList<RoleGrant?>? Grants);
 }

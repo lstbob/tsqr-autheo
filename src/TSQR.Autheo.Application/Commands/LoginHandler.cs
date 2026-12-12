@@ -20,18 +20,6 @@ public sealed class LoginHandler(
 {
     private const int MaxEmailLength = 254;
 
-    public LoginHandler(
-        IUserRepository userRepo,
-        IRefreshTokenRepository refreshRepo,
-        IPasswordHasher hasher,
-        IJwtTokenService jwt,
-        ICommunityResolver communityResolver,
-        ILoginAttemptTracker attempts,
-        IUnitOfWork uow)
-        : this(userRepo, refreshRepo, hasher, jwt, communityResolver, new StaticRoleGrantSource(), attempts, uow)
-    {
-    }
-
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(LoginCommand cmd, CancellationToken ct = default)
     {
         var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
