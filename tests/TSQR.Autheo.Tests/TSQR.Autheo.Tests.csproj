@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="TSQR.Autheo.Application.Services" />
   </ItemGroup>
 
   <ItemGroup>

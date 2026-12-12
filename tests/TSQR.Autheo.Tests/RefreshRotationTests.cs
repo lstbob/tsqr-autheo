@@ -1,4 +1,5 @@
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 
 namespace TSQR.Autheo.Tests;

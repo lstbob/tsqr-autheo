@@ -134,6 +134,6 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
         Assert.Equal("Regular", RoleClaim(tokens.AccessToken));
-        Assert.Contains("reservations.self_service", Permissions(tokens.AccessToken));
+        Assert.Contains("reservations.self-service", Permissions(tokens.AccessToken));
     }
 }
