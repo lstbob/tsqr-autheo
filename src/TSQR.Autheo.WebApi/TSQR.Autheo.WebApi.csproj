@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TSQR.Common.WebApi" Version="1.5.1" />
+    <PackageReference Include="TSQR.Common.WebApi" Version="1.6.0" />
   </ItemGroup>
 
   <ItemGroup>
