@@ -58,6 +58,29 @@ builder.Services.AddHttpClient<ICommunityResolver, ToolLibraryCommunityResolver>
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 
+builder.Services.Configure<IdentityServiceOptions>(
+    builder.Configuration.GetSection(IdentityServiceOptions.SectionName));
+builder.Services.PostConfigure<IdentityServiceOptions>(options =>
+{
+    if (string.IsNullOrWhiteSpace(options.InternalApiKey))
+        options.InternalApiKey = builder.Configuration["InternalApi:Key"] ?? string.Empty;
+});
+if (builder.Configuration.GetValue<bool>("Identity:UseRoleGrants"))
+{
+    builder.Services.AddHttpClient<IRoleGrantSource, IdentityRoleGrantSource>(client =>
+    {
+        var baseUrl = builder.Configuration["Identity:BaseUrl"];
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+            client.BaseAddress = new Uri(baseUrl);
+
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+}
+else
+{
+    builder.Services.AddSingleton<IRoleGrantSource, StaticRoleGrantSource>();
+}
+
 builder.Services.AddOptions<AccountLockoutOptions>()
     .Bind(builder.Configuration.GetSection(AccountLockoutOptions.SectionName));
 builder.Services.AddAutheoApplication();

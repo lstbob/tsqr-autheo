@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 using TSQR.Autheo.Infrastructure.Dapper;
@@ -10,7 +11,10 @@ using TSQR.Autheo.Infrastructure.Dapper.Repositories;
 
 namespace TSQR.Autheo.IntegrationTests;
 
-public sealed class AutheoWebApplicationFactory(string connectionString, TestSigningKey signingKey)
+public sealed class AutheoWebApplicationFactory(
+    string connectionString,
+    TestSigningKey signingKey,
+    bool useRoleGrants = false)
     : WebApplicationFactory<Program>
 {
     public const string InternalApiKey = "integration-test-internal-key";
@@ -18,6 +22,7 @@ public sealed class AutheoWebApplicationFactory(string connectionString, TestSig
     public CapturingEmailSender EmailSender { get; } = new();
     public FixedCommunityResolver CommunityResolver { get; } = new();
     public StaleRowSwitch StaleRow { get; } = new();
+    public StubIdentityGrantsHandler IdentityGrants { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -28,9 +33,24 @@ public sealed class AutheoWebApplicationFactory(string connectionString, TestSig
         builder.UseSetting("Jwt:KeyId", signingKey.KeyId);
         builder.UseSetting("InternalApi:Key", InternalApiKey);
         builder.UseSetting("ToolLibrary:BaseUrl", "");
+        if (useRoleGrants)
+        {
+            builder.UseSetting("Identity:UseRoleGrants", "true");
+            builder.UseSetting("Identity:BaseUrl", "http://identity.test/");
+        }
 
         builder.ConfigureTestServices(services =>
         {
+            if (useRoleGrants)
+            {
+                services.ConfigureAll<HttpClientFactoryOptions>(options =>
+                    options.HttpMessageHandlerBuilderActions.Add(b =>
+                    {
+                        if (b.Name?.Contains("RoleGrantSource", StringComparison.Ordinal) == true)
+                            b.PrimaryHandler = IdentityGrants;
+                    }));
+            }
+
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(EmailSender);
 

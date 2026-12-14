@@ -146,11 +146,39 @@ identifiers. They are not auth identities and must not be assumed to match
 | `sub` | yes | Authenticated user UUID. The canonical identity. |
 | `email` | yes | Login email address. |
 | `name` | yes | Display name. |
-| `role` / `ClaimTypes.Role` | yes | One of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
+| `role` / `ClaimTypes.Role` | yes | The highest-ranked granted role: one of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
+| `permission` | no | One claim for each permission. See Permission claims. |
 | `community_id` | no | Active community for an authenticated member. Omitted when the subject is not linked to a tool-library member. |
 | `jti` | yes | Unique token id. |
 | `token_use` | yes | `user` for gateway-facing access tokens, `service` for exchanged service tokens. |
 | `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. `aud` is the gateway for user tokens and the specific service for service tokens. |
+
+## Permission claims
+
+When `Identity__UseRoleGrants` is `true`, autheo builds the `role` and `permission` claims from the role grants that identity holds for the subject. Autheo asks identity at login and at refresh.
+
+Request: `GET {Identity__BaseUrl}/internal/users/{sub}/grants?communityId={id}` with the header `X-Internal-Api-Key`. Autheo omits the query when no active community exists.
+
+Response 200:
+
+```json
+{ "grants": [ { "communityId": 7, "role": "Regular", "permissions": ["reservations.self_service"] },
+              { "communityId": null, "role": "Admin", "permissions": ["platform.communities.manage"] } ] }
+```
+
+Identity includes the baseline `Regular` grant of the requested community.
+
+Rules:
+
+1. Autheo accepts a grant if `communityId` is `null` (platform grant) or equals the active community. It ignores all other grants.
+2. Autheo drops each permission with the prefix `platform.` from a grant that has a `communityId`.
+3. The `permission` claims are the distinct union of the permissions of the accepted grants.
+4. The `role` claim is the accepted role with the highest rank: `Admin`, `LocationCoordinator`, `Repairman`, `Regular`. If no accepted grant has a known role, the value is `Regular`.
+5. Without an active community, autheo applies only the platform grants.
+
+If identity returns a non-2xx status, times out (3 seconds), cannot be reached, or returns an invalid body, login and refresh return HTTP 503 with the code `identity_unavailable`. Autheo does not use the static role map. At refresh, the presented refresh token stays valid. At login, autheo stores no refresh token.
+
+When `Identity__UseRoleGrants` is `false` (the default), autheo takes the role from the stored user role and the permissions from the static role map. Turn the switch on only after identity serves the grants endpoint.
 
 ## Community claim
 

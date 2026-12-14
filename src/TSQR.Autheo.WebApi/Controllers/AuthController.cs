@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Errors;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
 using TSQR.Autheo.WebApi.RateLimiting;
@@ -56,6 +57,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     [ProducesResponseType(typeof(AuthTokenResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Login(LoginRequest req, CancellationToken ct)
     {
         var result = await login.ExecuteAsync(new LoginCommand(req.Email, req.Password, ClientIp), ct);
@@ -66,6 +68,7 @@ public sealed class AuthController(
     [AllowAnonymous]
     [ProducesResponseType(typeof(AuthTokenResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Refresh(RefreshRequest req, CancellationToken ct)
     {
         var result = await refresh.ExecuteAsync(new RefreshCommand(req.RefreshToken, ClientIp), ct);
@@ -222,6 +225,9 @@ public sealed class AuthController(
 
     private IActionResult ToError(Error err) => err switch
     {
+        DependencyUnavailableError e => StatusCode(
+            StatusCodes.Status503ServiceUnavailable,
+            new ErrorResponse(e.Code, e.Message)),
         NotFoundError e => NotFound(new ErrorResponse(e.Code, e.Message)),
         _ => BadRequest(new ErrorResponse(err.Code, err.Message)),
     };

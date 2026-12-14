@@ -6,7 +6,6 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TSQR.Autheo.Domain;
-using TSQR.Common.Authorization;
 
 namespace TSQR.Autheo.Application.Services;
 
@@ -105,6 +104,7 @@ public interface IJwtTokenService
     (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
         User user,
         int? communityId,
+        AccessGrants grants,
         string? createdByIp);
 
     (string accessToken, DateTime expiresAt) IssueServiceToken(
@@ -132,17 +132,17 @@ public sealed class JwtTokenService : IJwtTokenService, IDisposable
     public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
         User user,
         int? communityId,
+        AccessGrants grants,
         string? createdByIp)
     {
         var expiresAt = DateTime.UtcNow.AddMinutes(_opts.AccessTokenExpirationMinutes);
-        var role = user.Role.ToClaimValue();
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.Value.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(JwtRegisteredClaimNames.Name, user.FullName),
-            new Claim(ClaimTypes.Role, role),
-            new Claim("role", role),
+            new Claim(ClaimTypes.Role, grants.Role),
+            new Claim("role", grants.Role),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new Claim(JwtOptions.TokenUseClaim, JwtOptions.UserTokenUse),
         };
@@ -152,7 +152,7 @@ public sealed class JwtTokenService : IJwtTokenService, IDisposable
                 "community_id",
                 communityId.Value.ToString(CultureInfo.InvariantCulture)));
         }
-        claims.AddRange(RolePermissions.ForRole(role)
+        claims.AddRange(grants.Permissions
             .Select(permission => new Claim("permission", permission)));
         var token = new JwtSecurityToken(
             issuer: _opts.Issuer,

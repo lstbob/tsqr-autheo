@@ -34,7 +34,7 @@ public class JwtTokenContractTests
             "Test User",
             RoleName.Regular).Value;
 
-        var (accessToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+        var (accessToken, _, _) = service.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
         Assert.Equal(
@@ -78,7 +78,7 @@ public class JwtTokenContractTests
             "Test User",
             RoleName.Regular).Value;
 
-        var (accessToken, _, _) = service.IssueAccessToken(user, null, "127.0.0.1");
+        var (accessToken, _, _) = service.IssueAccessToken(user, null, TestGrants.Legacy(user), "127.0.0.1");
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
         Assert.DoesNotContain(jwt.Claims, c => c.Type == "community_id");
@@ -91,7 +91,7 @@ public class JwtTokenContractTests
         var service = CreateRsaService(rsa, keyId: "test-kid");
         var user = CreateUser();
 
-        var (accessToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+        var (accessToken, _, _) = service.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
         Assert.Equal(SecurityAlgorithms.RsaSha256, jwt.Header.Alg);
@@ -108,7 +108,7 @@ public class JwtTokenContractTests
         var other = CreateRsaService(otherRsa, keyId: "test-kid");
         var user = CreateUser();
 
-        var (accessToken, _, _) = signer.IssueAccessToken(user, 42, "127.0.0.1");
+        var (accessToken, _, _) = signer.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
 
         Assert.Null(other.ValidateAccessToken(accessToken));
     }
@@ -119,7 +119,7 @@ public class JwtTokenContractTests
         using var rsa = RSA.Create(2048);
         var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
 
-        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, TestGrants.Legacy(CreateUser()), "127.0.0.1");
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
         Assert.Contains("tsqr-gateway", jwt.Audiences);
@@ -134,7 +134,7 @@ public class JwtTokenContractTests
         using var rsa = RSA.Create(2048);
         var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
         var user = CreateUser();
-        var (userToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+        var (userToken, _, _) = service.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
 
         var (serviceToken, expiresAt) = service.IssueServiceToken(
             userToken,
@@ -162,7 +162,7 @@ public class JwtTokenContractTests
     {
         using var rsa = RSA.Create(2048);
         var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
-        var (userToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+        var (userToken, _, _) = service.IssueAccessToken(CreateUser(), 42, TestGrants.Legacy(CreateUser()), "127.0.0.1");
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => service.IssueServiceToken(userToken, "tsqr-not-a-service"));
@@ -202,7 +202,7 @@ public class JwtTokenContractTests
         using var rsa = RSA.Create(2048);
         var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
         var user = CreateUser();
-        var (userToken, _, _) = service.IssueAccessToken(user, 42, "127.0.0.1");
+        var (userToken, _, _) = service.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
 
         var (identityToken, _) = service.IssueServiceToken(userToken, "tsqr-identity");
         var (autheoToken, _) = service.IssueServiceToken(identityToken, "tsqr-autheo");
@@ -295,7 +295,7 @@ public class JwtTokenContractTests
             ("v1", oldRsa),
             ("v2", newRsa));
 
-        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, "127.0.0.1");
+        var (accessToken, _, _) = service.IssueAccessToken(CreateUser(), 42, TestGrants.Legacy(CreateUser()), "127.0.0.1");
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
         Assert.Equal(SecurityAlgorithms.RsaSha256, jwt.Header.Alg);

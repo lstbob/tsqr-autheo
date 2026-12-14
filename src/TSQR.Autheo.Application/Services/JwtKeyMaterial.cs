@@ -88,7 +88,10 @@ internal static class JwtKeyMaterial
                 .ToArray();
 
             return new JwtSigningMaterial(
-                new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256),
+                new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256)
+                {
+                    CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false },
+                },
                 CreateValidationParameters(
                     options,
                     validationKeys,
