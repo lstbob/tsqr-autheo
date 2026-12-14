@@ -122,4 +122,48 @@ public class AccessGrantsTests
 
         Assert.Equal(["a.x", "b.x"], result.Permissions);
     }
+
+    [Theory]
+    [InlineData]
+    [InlineData("", "  ")]
+    [InlineData("platform.communities.manage")]
+    [InlineData("Platform.Communities.Manage")]
+    public void Compose_CommunityGrantWithoutAcceptedPermission_DoesNotSetRole(params string[] permissions)
+    {
+        var result = AccessGrants.Compose([Grant(7, "Admin", permissions)], 7);
+
+        Assert.Equal("Regular", result.Role);
+        Assert.Empty(result.Permissions);
+    }
+
+    [Fact]
+    public void Compose_DropsPlatformPermissionFromCommunityGrantIgnoringCase()
+    {
+        var result = AccessGrants.Compose(
+            [Grant(7, "LocationCoordinator", "PLATFORM.users.manage", "Platform.Communities.Manage", "tools.manage")],
+            7);
+
+        Assert.Equal(["tools.manage"], result.Permissions);
+    }
+
+    [Theory]
+    [InlineData("tools.manage platform.users.manage")]
+    [InlineData("tools.manage,platform.users.manage")]
+    [InlineData("tools.manage;Platform.Users.Manage")]
+    [InlineData(" tools.manage ; ; platform.users.manage ")]
+    public void Compose_SplitsPermissionValuesBeforeTheyAreFiltered(string value)
+    {
+        var result = AccessGrants.Compose([Grant(7, "LocationCoordinator", value)], 7);
+
+        Assert.Equal(["tools.manage"], result.Permissions);
+        Assert.Equal("LocationCoordinator", result.Role);
+    }
+
+    [Fact]
+    public void Compose_SplitsPermissionValuesOfPlatformGrant()
+    {
+        var result = AccessGrants.Compose([Grant(null, "Admin", "platform.users.manage, platform.communities.manage")], 7);
+
+        Assert.Equal(["platform.communities.manage", "platform.users.manage"], result.Permissions);
+    }
 }

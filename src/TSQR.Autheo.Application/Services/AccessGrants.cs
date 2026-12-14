@@ -4,6 +4,7 @@ public sealed record AccessGrants
 {
     private const string PlatformPrefix = "platform.";
     private const string DefaultRole = "Regular";
+    private static readonly char[] PermissionSeparators = [' ', ',', ';'];
 
     private static readonly Dictionary<string, int> RoleRank = new(StringComparer.Ordinal)
     {
@@ -40,16 +41,17 @@ public sealed record AccessGrants
             if (!isPlatform && !(activeCommunityId is > 0 && grant.CommunityId == activeCommunityId))
                 continue;
 
-            foreach (var permission in grant.Permissions ?? [])
+            var grantsAnyPermission = false;
+            foreach (var permission in SplitPermissions(grant.Permissions))
             {
-                if (string.IsNullOrWhiteSpace(permission))
-                    continue;
-                if (!isPlatform && permission.StartsWith(PlatformPrefix, StringComparison.Ordinal))
+                if (!isPlatform && permission.StartsWith(PlatformPrefix, StringComparison.OrdinalIgnoreCase))
                     continue;
                 permissions.Add(permission);
+                grantsAnyPermission = true;
             }
 
-            if (grant.Role is not null
+            if (grantsAnyPermission
+                && grant.Role is not null
                 && RoleRank.TryGetValue(grant.Role, out var rank)
                 && rank > bestRank)
             {
@@ -60,4 +62,11 @@ public sealed record AccessGrants
 
         return new AccessGrants(bestRole, permissions);
     }
+
+    private static IEnumerable<string> SplitPermissions(IEnumerable<string?>? values) =>
+        (values ?? [])
+            .Where(value => value is not null)
+            .SelectMany(value => value!.Split(
+                PermissionSeparators,
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 }
