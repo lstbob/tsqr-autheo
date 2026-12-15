@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using TSQR.Autheo.Application.Errors;
 using TSQR.Autheo.Application.Services;
+using TSQR.Common.Results;
 using TSQR.Autheo.Domain;
 
 namespace TSQR.Autheo.Tests;
@@ -314,13 +316,16 @@ internal sealed class FakeJwtTokenService : IJwtTokenService
     private int _issued;
 
     public int? LastCommunityId { get; private set; }
+    public AccessGrants? LastGrants { get; private set; }
 
     public (string accessToken, DateTime expiresAt, string refreshToken) IssueAccessToken(
         User user,
         int? communityId,
+        AccessGrants grants,
         string? createdByIp)
     {
         LastCommunityId = communityId;
+        LastGrants = grants;
         var n = Interlocked.Increment(ref _issued);
         return ($"access-{n}", DateTime.UtcNow.AddMinutes(15), $"refresh-{n}-{Guid.NewGuid():N}");
     }
@@ -335,4 +340,34 @@ internal sealed class FakeJwtTokenService : IJwtTokenService
         string? expectedAudience = null) => null;
 
     public ClaimsPrincipal? ValidateExchangeToken(string accessToken) => null;
+}
+
+internal sealed class FakeRoleGrantSource : IRoleGrantSource
+{
+    public List<RoleGrant> Grants { get; } = [];
+    public bool Fail { get; set; }
+    public List<(string Subject, int? CommunityId)> Calls { get; } = [];
+
+    public Task<Result<AccessGrants>> ResolveAsync(
+        User user,
+        int? communityId,
+        CancellationToken ct = default)
+    {
+        Calls.Add((user.Id.Value.ToString(), communityId));
+        if (Fail)
+            return Task.FromResult<Result<AccessGrants>>(
+                new DependencyUnavailableError("identity_unavailable", "Access grants are unavailable. Try again later."));
+
+        return Task.FromResult<Result<AccessGrants>>(
+            AccessGrants.Compose(Grants.ToArray(), communityId));
+    }
+}
+
+internal static class TestGrants
+{
+    public static AccessGrants Legacy(User user)
+    {
+        var result = new StaticRoleGrantSource().ResolveAsync(user, null).GetAwaiter().GetResult();
+        return result.Value;
+    }
 }

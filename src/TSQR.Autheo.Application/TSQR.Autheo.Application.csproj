@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Cryptography.KeyDerivation" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.0" />
     <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.3.0" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.3.0" />
@@ -16,7 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TSQR.Autheo.Domain\TSQR.Autheo.Domain.csproj" />
-    <PackageReference Include="TSQR.Common" Version="1.7.0" />
+    <PackageReference Include="TSQR.Common" Version="1.9.0" />
   </ItemGroup>
 
 </Project>

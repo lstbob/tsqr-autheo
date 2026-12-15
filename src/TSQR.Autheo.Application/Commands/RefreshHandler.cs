@@ -13,6 +13,7 @@ public sealed class RefreshHandler(
     IRefreshTokenRepository refreshRepo,
     IJwtTokenService jwt,
     ICommunityResolver communityResolver,
+    IRoleGrantSource grantSource,
     IUnitOfWork uow) : IInteractor<RefreshCommand, Result<AuthTokenResponse>>
 {
     public async Task<Result<AuthTokenResponse>> ExecuteAsync(RefreshCommand cmd, CancellationToken ct = default)
@@ -45,8 +46,12 @@ public sealed class RefreshHandler(
             return new ValidationError("Credentials", "User is not active.");
 
         var communityId = await communityResolver.ResolveCommunityIdAsync(user.Id.Value, ct);
+        var grants = await grantSource.ResolveAsync(user, communityId, ct);
+        if (grants.IsFailure)
+            return grants.Error;
+
         var (accessToken, expiresAt, plainRefresh) =
-            jwt.IssueAccessToken(user, communityId, cmd.ClientIp);
+            jwt.IssueAccessToken(user, communityId, grants.Value, cmd.ClientIp);
         var rotateResult = existing.Rotate(HashToken(plainRefresh), DateTime.UtcNow.AddDays(7), cmd.ClientIp);
         if (rotateResult.IsFailure)
             return rotateResult.Error;
@@ -71,7 +76,7 @@ public sealed class RefreshHandler(
         return new AuthTokenResponse(
             accessToken, plainRefresh,
             (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
-            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue()));
+            new UserInfo(user.Id.Value, user.Email, user.FullName, grants.Value.Role));
     }
 
     private static async Task<Result<AuthTokenResponse>> RejectReuseAsync(

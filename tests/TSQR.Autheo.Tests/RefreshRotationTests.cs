@@ -1,4 +1,5 @@
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 
 namespace TSQR.Autheo.Tests;
@@ -35,6 +36,7 @@ public class RefreshRotationTests
             refreshRepo,
             new FakeJwtTokenService(),
             new FakeCommunityResolver { CommunityId = 1 },
+            new StaticRoleGrantSource(),
             new FakeUnitOfWork());
 
         var results = await Task.WhenAll(

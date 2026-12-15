@@ -14,6 +14,7 @@ public sealed class LoginHandler(
     IPasswordHasher hasher,
     IJwtTokenService jwt,
     ICommunityResolver communityResolver,
+    IRoleGrantSource grantSource,
     ILoginAttemptTracker attempts,
     IUnitOfWork uow) : IInteractor<LoginCommand, Result<AuthTokenResponse>>
 {
@@ -37,6 +38,11 @@ public sealed class LoginHandler(
             return new ValidationError("Credentials", "Invalid email or password.");
 
         attempts.Reset(email);
+        var communityId = await communityResolver.ResolveCommunityIdAsync(user.Id.Value, ct);
+        var grants = await grantSource.ResolveAsync(user, communityId, ct);
+        if (grants.IsFailure)
+            return grants.Error;
+
         if (hasher.NeedsRehash(user.PasswordHash))
         {
             var rehash = user.ChangePassword(hasher.Hash(cmd.Password));
@@ -47,9 +53,8 @@ public sealed class LoginHandler(
         user.RecordLogin(DateTime.UtcNow);
         await userRepo.UpdateAsync(user, ct);
 
-        var communityId = await communityResolver.ResolveCommunityIdAsync(user.Id.Value, ct);
         var (accessToken, expiresAt, plainRefresh) =
-            jwt.IssueAccessToken(user, communityId, cmd.ClientIp);
+            jwt.IssueAccessToken(user, communityId, grants.Value, cmd.ClientIp);
         var refreshResult = RefreshToken.Create(
             new RefreshTokenId(Guid.NewGuid()),
             user.Id,
@@ -65,7 +70,7 @@ public sealed class LoginHandler(
         return new AuthTokenResponse(
             accessToken, plainRefresh,
             (int)Math.Ceiling((expiresAt - DateTime.UtcNow).TotalSeconds), expiresAt,
-            new UserInfo(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue()));
+            new UserInfo(user.Id.Value, user.Email, user.FullName, grants.Value.Role));
     }
 
     public static string HashToken(string token) =>
