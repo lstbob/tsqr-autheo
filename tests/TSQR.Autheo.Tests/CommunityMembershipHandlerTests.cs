@@ -61,7 +61,10 @@ public class CommunityMembershipHandlerTests
         var userId = Guid.NewGuid();
         var joined = new MemberJoinedCommunity
         {
-            EventId = Guid.NewGuid(), OccurredOn = At(9), CommunityId = 7, UserId = userId,
+            EventId = Guid.NewGuid(),
+            OccurredOn = At(9),
+            CommunityId = 7,
+            UserId = userId,
         };
         await JoinHandler().HandleAsync(joined, CancellationToken.None);
 
@@ -77,7 +80,10 @@ public class CommunityMembershipHandlerTests
     {
         var left = new MemberLeftCommunity
         {
-            EventId = Guid.NewGuid(), OccurredOn = At(9), CommunityId = 7, UserId = Guid.NewGuid(),
+            EventId = Guid.NewGuid(),
+            OccurredOn = At(9),
+            CommunityId = 7,
+            UserId = Guid.NewGuid(),
         };
         await LeaveHandler().HandleAsync(left, CancellationToken.None);
 
@@ -100,7 +106,10 @@ public class CommunityMembershipHandlerTests
         await JoinHandler().HandleAsync(
             new MemberJoinedCommunity
             {
-                EventId = eventId, OccurredOn = At(9), CommunityId = communityId, UserId = userId,
+                EventId = eventId,
+                OccurredOn = At(9),
+                CommunityId = communityId,
+                UserId = userId,
             },
             CancellationToken.None);
 
@@ -118,7 +127,10 @@ public class CommunityMembershipHandlerTests
         await LeaveHandler().HandleAsync(
             new MemberLeftCommunity
             {
-                EventId = eventId, OccurredOn = At(9), CommunityId = null, UserId = Guid.NewGuid(),
+                EventId = eventId,
+                OccurredOn = At(9),
+                CommunityId = null,
+                UserId = Guid.NewGuid(),
             },
             CancellationToken.None);
 
