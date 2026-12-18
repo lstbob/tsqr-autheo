@@ -42,6 +42,15 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
     }
 
     [Fact]
+    public async Task The_login_attempts_script_is_applied()
+    {
+        Assert.Contains("35-autheo-login-attempts.sql", fixture.AppliedScripts);
+        var exists = await fixture.ScalarAsync<bool>(
+            "SELECT to_regclass(@Table) IS NOT NULL", ("Table", "login_attempts"));
+        Assert.True(exists, "The table login_attempts does not exist.");
+    }
+
+    [Fact]
     public async Task The_init_scripts_are_safe_to_run_twice()
     {
         var firstRun = fixture.AppliedScripts.ToArray();
