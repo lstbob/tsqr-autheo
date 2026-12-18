@@ -3,6 +3,7 @@ using TSQR.Autheo.Application.Errors;
 using TSQR.Autheo.Application.Services;
 using TSQR.Common.Results;
 using TSQR.Autheo.Domain;
+using TSQR.Common.Messaging;
 
 namespace TSQR.Autheo.Tests;
 
@@ -369,5 +370,44 @@ internal static class TestGrants
     {
         var result = new StaticRoleGrantSource().ResolveAsync(user, null).GetAwaiter().GetResult();
         return result.Value;
+    }
+}
+
+internal sealed class FakeInboxStore : IInboxStore
+{
+    private readonly HashSet<(Guid EventId, string Consumer)> _seen = [];
+
+    public IReadOnlyCollection<(Guid EventId, string Consumer)> Recorded => _seen;
+
+    public Task<bool> TryBeginAsync(
+        Guid eventId,
+        string consumer,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(_seen.Add((eventId, consumer)));
+}
+
+internal sealed class FakeCommunityMembershipProjection : ICommunityMembershipProjection
+{
+    public List<(Guid UserId, int CommunityId, DateTime At)> Joined { get; } = [];
+    public List<(Guid UserId, int CommunityId, DateTime At)> Left { get; } = [];
+
+    public Task ApplyJoinedAsync(
+        Guid userId,
+        int communityId,
+        DateTime joinedAt,
+        CancellationToken ct = default)
+    {
+        Joined.Add((userId, communityId, joinedAt));
+        return Task.CompletedTask;
+    }
+
+    public Task ApplyLeftAsync(
+        Guid userId,
+        int communityId,
+        DateTime leftAt,
+        CancellationToken ct = default)
+    {
+        Left.Add((userId, communityId, leftAt));
+        return Task.CompletedTask;
     }
 }
