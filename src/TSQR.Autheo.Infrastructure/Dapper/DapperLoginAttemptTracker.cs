@@ -20,7 +20,7 @@ public sealed class DapperLoginAttemptTracker : ILoginAttemptTracker
                 WHEN a.window_start <= @WindowCutoff THEN 1
                 ELSE a.failures + 1 END,
             window_start = CASE
-                WHEN a.window_start <= @WindowCutoff THEN @Now
+                WHEN a.window_start <= @WindowCutoff OR a.failures = 0 THEN @Now
                 ELSE a.window_start END,
             locked_until = CASE
                 WHEN (CASE WHEN a.window_start <= @WindowCutoff THEN 1 ELSE a.failures + 1 END) >= @Max THEN @LockUntil
@@ -92,12 +92,17 @@ public sealed class DapperLoginAttemptTracker : ILoginAttemptTracker
         if (now.UtcTicks < next
             || Interlocked.CompareExchange(ref _nextPruneTicks, (now + _options.FailureWindow).UtcTicks, next) != next)
             return;
-        connection.Execute(PruneSql, new
+        int deleted;
+        do
         {
-            Key = key,
-            Now = now,
-            WindowCutoff = now - _options.FailureWindow,
-            Batch = PruneBatch,
-        });
+            deleted = connection.Execute(PruneSql, new
+            {
+                Key = key,
+                Now = now,
+                WindowCutoff = now - _options.FailureWindow,
+                Batch = PruneBatch,
+            });
+        }
+        while (deleted >= PruneBatch);
     }
 }
