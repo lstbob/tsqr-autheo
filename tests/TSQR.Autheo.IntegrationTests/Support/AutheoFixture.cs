@@ -86,7 +86,7 @@ public sealed class AutheoFixture : IAsyncLifetime
         params string[] command)
     {
         var result = await _container.ExecAsync(command);
-        return (result.ExitCode, result.Stdout, result.Stderr);
+        return (result.ExitCode ?? -1, result.Stdout, result.Stderr);
     }
 
     public async Task<NpgsqlConnection> OpenConnectionAsync()

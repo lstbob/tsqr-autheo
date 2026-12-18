@@ -9,6 +9,7 @@ using TSQR.Autheo.Infrastructure.Dapper.Repositories;
 using TSQR.Autheo.Infrastructure.Options;
 using TSQR.Autheo.Infrastructure.Services;
 using TSQR.Autheo.WebApi.RateLimiting;
+using TSQR.Common.Messaging;
 using TSQR.Common.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,22 +42,6 @@ builder.Services.AddRateLimiter(_ => { });
 builder.Services.AddOptions<RateLimiterOptions>()
     .Configure<IOptions<RateLimitingOptions>>((options, limits) =>
         AuthRateLimitPolicies.Configure(options, limits.Value));
-
-builder.Services.Configure<ToolLibraryOptions>(
-    builder.Configuration.GetSection("ToolLibrary"));
-builder.Services.PostConfigure<ToolLibraryOptions>(options =>
-{
-    if (string.IsNullOrWhiteSpace(options.InternalApiKey))
-        options.InternalApiKey = builder.Configuration["InternalApi:Key"] ?? string.Empty;
-});
-builder.Services.AddHttpClient<ICommunityResolver, ToolLibraryCommunityResolver>(client =>
-{
-    var baseUrl = builder.Configuration["ToolLibrary:BaseUrl"];
-    if (!string.IsNullOrWhiteSpace(baseUrl))
-        client.BaseAddress = new Uri(baseUrl);
-
-    client.Timeout = TimeSpan.FromSeconds(3);
-});
 
 builder.Services.Configure<IdentityServiceOptions>(
     builder.Configuration.GetSection(IdentityServiceOptions.SectionName));
@@ -92,6 +77,10 @@ var connectionString =
 builder.Services.AddScoped<ISqlUnitOfWork>(_ => new DapperUnitOfWork(connectionString));
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWork>());
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<CommunityMembershipStore>();
+builder.Services.AddScoped<ICommunityResolver>(sp => sp.GetRequiredService<CommunityMembershipStore>());
+builder.Services.AddScoped<ICommunityMembershipProjection>(sp => sp.GetRequiredService<CommunityMembershipStore>());
+builder.Services.AddScoped<IInboxStore, DapperInboxStore>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 
