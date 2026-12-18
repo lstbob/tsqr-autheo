@@ -14,7 +14,8 @@ namespace TSQR.Autheo.IntegrationTests;
 public sealed class AutheoWebApplicationFactory(
     string connectionString,
     TestSigningKey signingKey,
-    bool useRoleGrants = false)
+    bool useRoleGrants = false,
+    bool useProjectionResolver = false)
     : WebApplicationFactory<Program>
 {
     public const string InternalApiKey = "integration-test-internal-key";
@@ -32,7 +33,6 @@ public sealed class AutheoWebApplicationFactory(
         builder.UseSetting("Jwt:PublicKeyBase64", signingKey.PublicKeyBase64);
         builder.UseSetting("Jwt:KeyId", signingKey.KeyId);
         builder.UseSetting("InternalApi:Key", InternalApiKey);
-        builder.UseSetting("ToolLibrary:BaseUrl", "");
         if (useRoleGrants)
         {
             builder.UseSetting("Identity:UseRoleGrants", "true");
@@ -54,8 +54,11 @@ public sealed class AutheoWebApplicationFactory(
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(EmailSender);
 
-            services.RemoveAll<ICommunityResolver>();
-            services.AddSingleton<ICommunityResolver>(CommunityResolver);
+            if (!useProjectionResolver)
+            {
+                services.RemoveAll<ICommunityResolver>();
+                services.AddSingleton<ICommunityResolver>(CommunityResolver);
+            }
 
             services.RemoveAll<IUserRepository>();
             services.AddScoped<IUserRepository>(sp => new StaleRowUserRepository(

@@ -62,6 +62,22 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
     }
 
     [Fact]
+    public async Task Community_membership_tables_exist()
+    {
+        Assert.Contains("41-autheo-community-membership.sql", fixture.AppliedScripts);
+
+        foreach (var table in new[] { "community_memberships", "processed_integration_events" })
+        {
+            var exists = await fixture.ScalarAsync<bool>(
+                "SELECT to_regclass(@Table) IS NOT NULL", ("Table", table));
+            Assert.True(exists, $"The table {table} does not exist.");
+        }
+
+        var exception = await Record.ExceptionAsync(fixture.ApplyInitScriptsAsync);
+        Assert.Null(exception);
+    }
+
+    [Fact]
     public async Task The_role_check_constraint_rejects_an_unknown_role()
     {
         var exception = await Assert.ThrowsAsync<PostgresException>(() => fixture.ExecuteAsync(
@@ -121,7 +137,9 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
             .ToList();
 
         Assert.NotEmpty(unitSources);
-        Assert.All(unitSources, path => Assert.DoesNotContain("Integration", File.ReadAllText(path)));
+        Assert.All(unitSources, path => Assert.DoesNotContain(
+            "Integration",
+            File.ReadAllText(path).Replace("IntegrationEvent", string.Empty, StringComparison.Ordinal)));
     }
 
     [Fact]
