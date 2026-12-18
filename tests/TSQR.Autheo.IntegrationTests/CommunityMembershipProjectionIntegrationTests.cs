@@ -1,5 +1,7 @@
 using Npgsql;
 using TSQR.Autheo.Application.Services;
+using TSQR.Autheo.Domain;
+using TSQR.Common.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using static TSQR.Autheo.IntegrationTests.MembershipEvents;
 
@@ -43,6 +45,40 @@ public sealed class CommunityMembershipProjectionIntegrationTests(AutheoFixture 
         Assert.Equal(1, await fixture.ScalarAsync<long>(
             "SELECT COUNT(*) FROM processed_integration_events WHERE event_id = @E AND consumer = @C",
             ("E", join.EventId), ("C", Consumer)));
+    }
+
+    [Fact]
+    public async Task Inbox_rejects_a_second_begin_for_the_same_event_and_consumer()
+    {
+        var eventId = Guid.NewGuid();
+
+        using var scope = Factory.Services.CreateScope();
+        var inbox = scope.ServiceProvider.GetRequiredService<IInboxStore>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var first = await inbox.TryBeginAsync(eventId, Consumer, CancellationToken.None);
+        await unitOfWork.SaveChangesAsync();
+        var second = await inbox.TryBeginAsync(eventId, Consumer, CancellationToken.None);
+        await unitOfWork.SaveChangesAsync();
+        var otherConsumer = await inbox.TryBeginAsync(eventId, Consumer + ".other", CancellationToken.None);
+        await unitOfWork.SaveChangesAsync();
+
+        Assert.True(first);
+        Assert.False(second);
+        Assert.True(otherConsumer);
+    }
+
+    [Fact]
+    public async Task Redelivered_event_id_is_stopped_by_the_inbox_even_when_it_would_win_on_time()
+    {
+        var userId = Guid.NewGuid();
+        var leaveId = Guid.NewGuid();
+        await HandleAsync(Factory, Left(userId, 7, At(9), leaveId));
+        await HandleAsync(Factory, Joined(userId, 7, At(10)));
+
+        await HandleAsync(Factory, Left(userId, 7, At(10), leaveId));
+
+        Assert.True(await IsActive(userId, 7));
+        Assert.Equal(7, await ResolveAsync(userId));
     }
 
     [Fact]

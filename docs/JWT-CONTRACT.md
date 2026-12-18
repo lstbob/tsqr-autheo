@@ -148,7 +148,7 @@ identifiers. They are not auth identities and must not be assumed to match
 | `name` | yes | Display name. |
 | `role` / `ClaimTypes.Role` | yes | The highest-ranked granted role: one of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
 | `permission` | no | One claim for each permission. See Permission claims. |
-| `community_id` | no | Active community for an authenticated member. Omitted when the subject is not linked to a tool-library member. |
+| `community_id` | no | Active community for an authenticated member. Omitted when the subject has no active membership in autheo's community membership projection. |
 | `jti` | yes | Unique token id. |
 | `token_use` | yes | `user` for gateway-facing access tokens, `service` for exchanged service tokens. |
 | `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. `aud` is the gateway for user tokens and the specific service for service tokens. |
