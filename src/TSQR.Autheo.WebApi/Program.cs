@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application;
 using TSQR.Autheo.Application.Services;
@@ -89,6 +90,11 @@ var connectionString =
     builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
+builder.Services.Replace(ServiceDescriptor.Singleton<ILoginAttemptTracker>(sp =>
+    new DapperLoginAttemptTracker(
+        connectionString,
+        sp.GetRequiredService<AccountLockoutOptions>(),
+        sp.GetRequiredService<TimeProvider>())));
 builder.Services.AddScoped<ISqlUnitOfWork>(_ => new DapperUnitOfWork(connectionString));
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWork>());
 builder.Services.AddScoped<IUserRepository, UserRepository>();
