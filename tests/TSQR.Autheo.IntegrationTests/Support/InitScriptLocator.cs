@@ -21,18 +21,6 @@ public static class InitScriptLocator
             throw new FileNotFoundException(
                 $"No autheo init script (*autheo*.sql) exists in the directory '{directory}'.");
 
-        var bundled = Path.Combine(AppContext.BaseDirectory, "Sql");
-        if (Directory.Exists(bundled)
-            && !string.Equals(Path.GetFullPath(bundled), Path.GetFullPath(directory), StringComparison.Ordinal))
-        {
-            var known = scripts.Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
-            scripts = scripts
-                .Concat(Directory.GetFiles(bundled, "*autheo*.sql")
-                    .Where(path => !known.Contains(Path.GetFileName(path))))
-                .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
-                .ToArray();
-        }
-
         return scripts;
     }
 
