@@ -148,7 +148,7 @@ identifiers. They are not auth identities and must not be assumed to match
 | `name` | yes | Display name. |
 | `role` / `ClaimTypes.Role` | yes | The highest-ranked granted role: one of `Regular`, `Repairman`, `LocationCoordinator`, `Admin`. |
 | `permission` | no | One claim for each permission. See Permission claims. |
-| `community_id` | no | Active community for an authenticated member. Omitted when the subject is not linked to a tool-library member. |
+| `community_id` | no | Active community for an authenticated member. Omitted when the subject has no active membership in autheo's community membership projection. |
 | `jti` | yes | Unique token id. |
 | `token_use` | yes | `user` for gateway-facing access tokens, `service` for exchanged service tokens. |
 | `iss`, `aud`, `exp` | yes | Standard JWT issuer/audience/expiry claims. `aud` is the gateway for user tokens and the specific service for service tokens. |
@@ -182,16 +182,20 @@ When `Identity__UseRoleGrants` is `false` (the default), autheo takes the role f
 
 ## Community claim
 
-`tsqr-autheo` resolves `community_id` at login and refresh by calling the
-tool-library's internal `GET /internal/members/community?subject={sub}`
-endpoint. The tool library is the source of truth: it joins
-`MemberAccounts.AuthSubject` to `Members.CommunityId`.
+`tsqr-autheo` sets `community_id` at login and refresh from its own
+`community_memberships` projection. The Communities events
+`MemberJoinedCommunity` and `MemberLeftCommunity` keep the projection current;
+processed event ids are kept in `processed_integration_events`, so a redelivered
+event changes nothing. autheo does not call the tool library.
 
-The lookup is authenticated with the shared `X-Internal-Api-Key` header and is
-not exposed through the public gateway. If the lookup fails or the subject is
-not linked to a member, the token is still issued without `community_id`;
+A subject with no active membership gets a token without `community_id`;
 tenant-scoped services must reject such tokens with `403` rather than falling
-back to a default community.
+back to a default community. When a subject has several active memberships, the
+most recently joined one is used.
+
+`scripts/backfill-community-memberships.sh` fills the projection once from the
+tool library's `MemberAccounts` and `Members`. It can run again and never
+overwrites rows that events have changed.
 
 Do not trust a client-supplied community ID. Downstream services must derive the
 active tenant from this signed claim (or an equivalent server-side lookup) and
