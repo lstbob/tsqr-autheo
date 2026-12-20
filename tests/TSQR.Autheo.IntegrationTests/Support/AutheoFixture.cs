@@ -17,6 +17,7 @@ public sealed class AutheoFixture : IAsyncLifetime
     public TestSigningKey SigningKey { get; } = new();
     public TestTokenFactory Tokens => new(SigningKey);
     public AutheoWebApplicationFactory Factory { get; private set; } = null!;
+    public AutheoWebApplicationFactory ProjectionFactory { get; private set; } = null!;
     public string ConnectionString => _container.GetConnectionString();
     public IReadOnlyList<string> AppliedScripts => _appliedScripts;
 
@@ -26,12 +27,16 @@ public sealed class AutheoFixture : IAsyncLifetime
         await ApplyInitScriptsAsync();
         await SeedAdminAsync();
         Factory = new AutheoWebApplicationFactory(ConnectionString, SigningKey);
+        ProjectionFactory = new AutheoWebApplicationFactory(
+            ConnectionString, SigningKey, useProjectionResolver: true);
     }
 
     public async Task DisposeAsync()
     {
         if (Factory is not null)
             await Factory.DisposeAsync();
+        if (ProjectionFactory is not null)
+            await ProjectionFactory.DisposeAsync();
         await _container.DisposeAsync();
     }
 
@@ -65,6 +70,23 @@ public sealed class AutheoFixture : IAsyncLifetime
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Forwarded-For", UniqueAddress());
         return client;
+    }
+
+    public HttpClient CreateProjectionClient()
+    {
+        var client = ProjectionFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", UniqueAddress());
+        return client;
+    }
+
+    public Task CopyToContainerAsync(byte[] content, string path) =>
+        _container.CopyAsync(content, path);
+
+    public async Task<(long ExitCode, string Stdout, string Stderr)> ExecInContainerAsync(
+        params string[] command)
+    {
+        var result = await _container.ExecAsync(command);
+        return (result.ExitCode ?? -1, result.Stdout, result.Stderr);
     }
 
     public async Task<NpgsqlConnection> OpenConnectionAsync()

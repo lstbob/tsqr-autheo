@@ -2,9 +2,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.IntegrationEvents;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 using TSQR.Common.Interactors;
+using TSQR.Common.Messaging;
 using TSQR.Common.Results;
 
 namespace TSQR.Autheo.Application;
@@ -35,6 +37,8 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<MeQuery, Result<UserInfo>>, MeHandler>();
         services.AddScoped<IInteractor<ForgotPasswordCommand, Result>, ForgotPasswordHandler>();
         services.AddScoped<IInteractor<ResetPasswordCommand, Result>, ResetPasswordHandler>();
+        services.AddScoped<IIntegrationEventHandler<MemberJoinedCommunity>, MemberJoinedCommunityHandler>();
+        services.AddScoped<IIntegrationEventHandler<MemberLeftCommunity>, MemberLeftCommunityHandler>();
         return services;
     }
 }
