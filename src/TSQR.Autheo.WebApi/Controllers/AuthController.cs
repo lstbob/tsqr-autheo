@@ -1,15 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using TSQR.Autheo.Application.Commands;
 using TSQR.Autheo.Application.Errors;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.WebApi.Controllers.Dtos;
 using TSQR.Autheo.WebApi.RateLimiting;
+using TSQR.Autheo.WebApi.Security;
 using TSQR.Common.Errors;
 using TSQR.Common.Interactors;
 using TSQR.Common.Results;
@@ -28,11 +27,10 @@ public sealed class AuthController(
     IInteractor<ChangeEmailCommand, Result> changeEmail,
     IInteractor<ForgotPasswordCommand, Result> forgotPassword,
     IInteractor<ResetPasswordCommand, Result> resetPassword,
-    IConfiguration configuration,
+    ServiceCallerAuthenticator serviceCallers,
+    IOptions<JwtOptions> jwtOptions,
     IJwtTokenService jwt) : ControllerBase
 {
-    private const string InternalApiKeyHeader = "X-Internal-Api-Key";
-
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
     [HttpPost("register")]
@@ -128,10 +126,8 @@ public sealed class AuthController(
     {
         // Only the identity service may perform this change; it has already
         // verified ownership of the new address out of band.
-        if (!IsInternalCaller())
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
+        if (serviceCallers.Authenticate(Request) != ServiceCaller.Identity)
+            return InternalOnly();
 
         var sub = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -175,10 +171,8 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
     public IActionResult Exchange(ExchangeTokenRequest req)
     {
-        if (!IsInternalCaller())
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
+        if (!MayExchangeFor(serviceCallers.Authenticate(Request), req.Audience))
+            return InternalOnly();
 
         var authorization = Request.Headers.Authorization.ToString();
         if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
@@ -204,20 +198,16 @@ public sealed class AuthController(
     [HttpGet("health")]
     public IActionResult Health() => Ok(new { status = "ok", service = "tsqr-autheo", time = DateTime.UtcNow });
 
-    private bool IsInternalCaller()
+    private bool MayExchangeFor(ServiceCaller? caller, string audience) => caller switch
     {
-        var expected = configuration["InternalApi:Key"];
-        if (string.IsNullOrWhiteSpace(expected))
-            return false;
+        ServiceCaller.Gateway => true,
+        ServiceCaller.Identity => string.Equals(audience, jwtOptions.Value.Audience, StringComparison.Ordinal),
+        _ => false,
+    };
 
-        var provided = Request.Headers[InternalApiKeyHeader].ToString();
-        if (provided.Length != expected.Length)
-            return false;
-
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(provided),
-            Encoding.UTF8.GetBytes(expected));
-    }
+    private ObjectResult InternalOnly() => StatusCode(
+        StatusCodes.Status403Forbidden,
+        new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
 
     private static AuthTokenResponseDto Map(AuthTokenResponse t) =>
         new(t.AccessToken, t.RefreshToken, t.ExpiresIn, t.ExpiresAt,

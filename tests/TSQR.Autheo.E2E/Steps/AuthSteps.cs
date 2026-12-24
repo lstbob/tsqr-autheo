@@ -244,7 +244,13 @@ public sealed class AuthSteps(ScenarioState state)
 
     private bool TryResolve(string jsonPath, out JsonElement element)
     {
-        state.Json ??= JsonDocument.Parse(state.Body ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(state.Body))
+        {
+            element = default;
+            return false;
+        }
+
+        state.Json ??= JsonDocument.Parse(state.Body);
         element = state.Json.RootElement;
         foreach (var segment in jsonPath.Split('.'))
         {

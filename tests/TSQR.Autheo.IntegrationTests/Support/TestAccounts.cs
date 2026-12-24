@@ -39,13 +39,25 @@ public static class TestAccounts
 
     public static async Task<string> ExchangeForAutheoAsync(HttpClient client, string userAccessToken)
     {
-        using var request = Bearer(
-            HttpMethod.Post, "/internal/auth/exchange", userAccessToken,
-            JsonContent.Create(new ExchangeTokenRequest(TestTokenFactory.AutheoAudience)));
-        request.Headers.Add("X-Internal-Api-Key", AutheoWebApplicationFactory.InternalApiKey);
-        var response = await client.SendAsync(request);
+        using var response = await ExchangeRawAsync(
+            client, userAccessToken, TestTokenFactory.AutheoAudience, AutheoWebApplicationFactory.GatewayCredential);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ExchangeTokenResponse>())!.AccessToken;
+    }
+
+    public static async Task<HttpResponseMessage> ExchangeRawAsync(
+        HttpClient client,
+        string userAccessToken,
+        string audience,
+        string? credential,
+        string header = "X-Service-Credential")
+    {
+        using var request = Bearer(
+            HttpMethod.Post, "/internal/auth/exchange", userAccessToken,
+            JsonContent.Create(new ExchangeTokenRequest(audience)));
+        if (credential is not null)
+            request.Headers.Add(header, credential);
+        return await client.SendAsync(request);
     }
 
     public static HttpRequestMessage Bearer(HttpMethod method, string uri, string? token, HttpContent? content = null)
