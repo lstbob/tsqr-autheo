@@ -50,7 +50,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
         Assert.Contains(
             _factory.IdentityGrants.Requests,
             r => r.RequestUri!.PathAndQuery == $"/internal/users/{account.Id}/grants?communityId=7"
-                 && r.Headers.GetValues("X-Internal-Api-Key").Single() == AutheoWebApplicationFactory.InternalApiKey);
+                 && r.Headers.GetValues("X-Internal-Api-Key").Single() == AutheoWebApplicationFactory.IdentityGrantsKey);
     }
 
     [Fact]

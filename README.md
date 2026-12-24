@@ -62,7 +62,9 @@ Environment variables:
 | `RateLimiting__ForgotPassword__WindowSeconds` | Forgot-password window length in seconds (default `60`), must be greater than 0 |
 | `RateLimiting__Register__PermitLimit` | Register requests allowed per window per client address (default `5`), must be greater than 0 |
 | `RateLimiting__Register__WindowSeconds` | Register window length in seconds (default `3600`), must be greater than 0 |
-| `InternalApi__Key` | Shared service key required by `/change-email` and `/internal/auth/exchange`; callers send it as `X-Internal-Api-Key` |
+| `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
+| `ServiceCredentials__Identity` | Credential of identity. It opens `/change-email`, and `/internal/auth/exchange` for autheo's own audience only. It must differ from the gateway credential, or autheo does not start |
+| `Identity__InternalApiKey` | Key that autheo sends to identity for role grants. Used only when `Identity__UseRoleGrants` is `true` |
 | `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/portal/reset-password`) |
 | `Email__LogResetToken` | Local-dev only: log the raw reset token when no SMTP server is configured. Never enable in production |
 | `Email__SmtpHost` | SMTP host; when set, reset messages are delivered by email instead of the local logger |
@@ -88,7 +90,8 @@ ASPNETCORE_ENVIRONMENT=Development \
   ConnectionStrings__DefaultConnection='Host=localhost;Port=5432;Database=tsqr_autheo;Username=tsqr;Password=...' \
   Jwt__PrivateKeyBase64="$(base64 -w0 jwt-private.pem)" \
   Jwt__PublicKeyBase64="$(base64 -w0 jwt-public.pem)" \
-  InternalApi__Key='local-internal-key' \
+  ServiceCredentials__Gateway='<gateway-credential>' \
+  ServiceCredentials__Identity='<identity-credential>' \
   Email__LogResetToken='true' \
   dotnet run --project src/TSQR.Autheo.WebApi
 ```

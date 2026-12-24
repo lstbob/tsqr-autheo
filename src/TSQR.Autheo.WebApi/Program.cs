@@ -10,6 +10,7 @@ using TSQR.Autheo.Infrastructure.Dapper.Repositories;
 using TSQR.Autheo.Infrastructure.Options;
 using TSQR.Autheo.Infrastructure.Services;
 using TSQR.Autheo.WebApi.RateLimiting;
+using TSQR.Autheo.WebApi.Security;
 using TSQR.Common.Messaging;
 using TSQR.Common.WebApi;
 
@@ -44,13 +45,14 @@ builder.Services.AddOptions<RateLimiterOptions>()
     .Configure<IOptions<RateLimitingOptions>>((options, limits) =>
         AuthRateLimitPolicies.Configure(options, limits.Value));
 
+builder.Services.AddOptions<ServiceCredentialOptions>()
+    .Bind(builder.Configuration.GetSection(ServiceCredentialOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<ServiceCredentialOptions>, ServiceCredentialOptionsValidator>();
+builder.Services.AddSingleton<ServiceCallerAuthenticator>();
+
 builder.Services.Configure<IdentityServiceOptions>(
     builder.Configuration.GetSection(IdentityServiceOptions.SectionName));
-builder.Services.PostConfigure<IdentityServiceOptions>(options =>
-{
-    if (string.IsNullOrWhiteSpace(options.InternalApiKey))
-        options.InternalApiKey = builder.Configuration["InternalApi:Key"] ?? string.Empty;
-});
 if (builder.Configuration.GetValue<bool>("Identity:UseRoleGrants"))
 {
     builder.Services.AddHttpClient<IRoleGrantSource, IdentityRoleGrantSource>(client =>
