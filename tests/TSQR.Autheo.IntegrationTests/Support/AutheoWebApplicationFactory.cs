@@ -18,7 +18,9 @@ public sealed class AutheoWebApplicationFactory(
     bool useProjectionResolver = false)
     : WebApplicationFactory<Program>
 {
-    public const string InternalApiKey = "integration-test-internal-key";
+    public const string GatewayCredential = "integration-test-gateway-credential";
+    public const string IdentityCredential = "integration-test-identity-credential";
+    public const string IdentityGrantsKey = "integration-test-grants-key";
 
     public CapturingEmailSender EmailSender { get; } = new();
     public FixedCommunityResolver CommunityResolver { get; } = new();
@@ -32,11 +34,13 @@ public sealed class AutheoWebApplicationFactory(
         builder.UseSetting("Jwt:PrivateKeyBase64", signingKey.PrivateKeyBase64);
         builder.UseSetting("Jwt:PublicKeyBase64", signingKey.PublicKeyBase64);
         builder.UseSetting("Jwt:KeyId", signingKey.KeyId);
-        builder.UseSetting("InternalApi:Key", InternalApiKey);
+        builder.UseSetting("ServiceCredentials:Gateway", GatewayCredential);
+        builder.UseSetting("ServiceCredentials:Identity", IdentityCredential);
         if (useRoleGrants)
         {
             builder.UseSetting("Identity:UseRoleGrants", "true");
             builder.UseSetting("Identity:BaseUrl", "http://identity.test/");
+            builder.UseSetting("Identity:InternalApiKey", IdentityGrantsKey);
         }
 
         builder.ConfigureTestServices(services =>
