@@ -308,14 +308,14 @@ public class LoginHandlerTests
     {
         var user = AddUser(_hasher.Hash(Correct));
         _users.ReadCopies = true;
-        _users.AfterRead = stored => stored.ChangeEmail("moved@example.com");
+        _users.AfterRead = stored => _users.ChangeFullName(stored.Id, "Changed Elsewhere");
 
         var result = await LoginAsync(user.Email, Correct);
 
         Assert.True(result.IsSuccess);
         var call = Assert.Single(_users.RecordLoginCalls);
         Assert.Equal(user.Id.Value, call.Id.Value);
-        Assert.NotNull(user.LastLoginAt);
+        Assert.NotNull(_users.Users.Single().LastLoginAt);
         Assert.Equal(0, _users.UpdateCount);
         Assert.Empty(_users.RehashCalls);
     }
@@ -324,15 +324,15 @@ public class LoginHandlerTests
     public async Task A_successful_sign_in_keeps_a_change_that_another_request_made_to_the_user()
     {
         var user = AddUser(_hasher.Hash(Correct));
-        var email = user.Email;
         _users.ReadCopies = true;
-        _users.AfterRead = stored => stored.ChangeEmail("moved@example.com");
+        _users.AfterRead = stored => _users.ChangeFullName(stored.Id, "Changed Elsewhere");
 
-        var result = await LoginAsync(email, Correct);
+        var result = await LoginAsync(user.Email, Correct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("moved@example.com", user.Email);
-        Assert.NotNull(user.LastLoginAt);
+        var stored = _users.Users.Single();
+        Assert.Equal("Changed Elsewhere", stored.FullName);
+        Assert.NotNull(stored.LastLoginAt);
         Assert.Equal(0, _users.UpdateCount);
     }
 
