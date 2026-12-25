@@ -39,8 +39,28 @@ internal sealed class FakeUserRepository : IUserRepository
         CancellationToken cancellationToken = default)
     {
         UpdateCount++;
+        var index = Users.FindIndex(u => u.Id.Value == user.Id.Value);
+        if (index >= 0 && !ReferenceEquals(Users[index], user))
+            Users[index] = Copy(user);
+
         return Task.CompletedTask;
     }
+
+    public void ChangeFullName(UserId id, string fullName)
+    {
+        var index = Users.FindIndex(u => u.Id.Value == id.Value);
+        var stored = Users[index];
+        Users[index] = User.Rehydrate(
+            stored.Id, stored.Email, stored.PasswordHash, fullName, stored.Role,
+            stored.IsActive, stored.IsEmailConfirmed, stored.CreatedAt, stored.UpdatedAt,
+            stored.LastLoginAt, stored.RowVersion);
+    }
+
+    private static User Copy(User user) =>
+        User.Rehydrate(
+            user.Id, user.Email, user.PasswordHash, user.FullName, user.Role,
+            user.IsActive, user.IsEmailConfirmed, user.CreatedAt, user.UpdatedAt,
+            user.LastLoginAt, user.RowVersion);
 
     public Task RecordLoginAsync(
         UserId id,
