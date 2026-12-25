@@ -79,6 +79,14 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
             .Select(_ => TestAccounts.LoginRawAsync(client, account.Email, account.Password)));
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var pairs = await Task.WhenAll(responses.Select(
+            r => r.Content.ReadFromJsonAsync<AuthTokenResponseDto>()));
+        Assert.All(pairs, p =>
+        {
+            Assert.False(string.IsNullOrEmpty(p!.AccessToken));
+            Assert.False(string.IsNullOrEmpty(p.RefreshToken));
+        });
+        Assert.Equal(4, pairs.Select(p => p!.RefreshToken).Distinct().Count());
         var lastLogin = await fixture.ScalarAsync<DateTime?>(
             "SELECT LastLoginAt FROM Users WHERE Id = @Id", ("Id", account.Id));
         Assert.NotNull(lastLogin);
@@ -101,6 +109,9 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
             fixture.Factory.StaleRow.TargetUserId = null;
         }
 
+        var name = await fixture.ScalarAsync<string>(
+            "SELECT FullName FROM Users WHERE Id = @Id", ("Id", account.Id));
+        Assert.Equal(fixture.Factory.StaleRow.ChangedFullName, name);
         var lastLogin = await fixture.ScalarAsync<DateTime?>(
             "SELECT LastLoginAt FROM Users WHERE Id = @Id", ("Id", account.Id));
         Assert.NotNull(lastLogin);
@@ -119,6 +130,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
             "UPDATE Users SET FullName = 'Changed elsewhere' WHERE Id = @Id", ("Id", account.Id));
 
         await repository.RecordLoginAsync(copy.Id, DateTime.UtcNow);
+        await uow.SaveChangesAsync();
 
         var name = await fixture.ScalarAsync<string>(
             "SELECT FullName FROM Users WHERE Id = @Id", ("Id", account.Id));
@@ -143,6 +155,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
 
         var changed = await repository.TryRehashPasswordAsync(
             copy.Id, verified, "rehashed", DateTime.UtcNow);
+        await uow.SaveChangesAsync();
 
         Assert.False(changed);
         var stored = await fixture.ScalarAsync<string>(
@@ -162,6 +175,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
 
         var changed = await repository.TryRehashPasswordAsync(
             copy.Id, copy.PasswordHash, "rehashed", DateTime.UtcNow);
+        await uow.SaveChangesAsync();
 
         Assert.True(changed);
         var stored = await fixture.ScalarAsync<string>(

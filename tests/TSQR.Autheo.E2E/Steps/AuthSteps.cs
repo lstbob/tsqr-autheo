@@ -101,10 +101,12 @@ public sealed class AuthSteps(ScenarioState state)
         {
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var response = await state.Api.PostAsync(LoginPath.TrimStart('/'), content);
-            return (int)response.StatusCode;
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
         }));
         state.Statuses.Clear();
-        state.Statuses.AddRange(statuses);
+        state.Statuses.AddRange(statuses.Select(r => r.Item1));
+        state.ParallelBodies.Clear();
+        state.ParallelBodies.AddRange(statuses.Select(r => r.Item2));
     }
 
     [Then("every response status is {int}")]
@@ -112,6 +114,20 @@ public sealed class AuthSteps(ScenarioState state)
     {
         Assert.Equal(4, state.Statuses.Count);
         Assert.All(state.Statuses, s => Assert.Equal(status, s));
+        if (status != 200)
+        {
+            return;
+        }
+
+        var refreshTokens = state.ParallelBodies.Select(body =>
+        {
+            using var json = JsonDocument.Parse(body);
+            Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("accessToken").GetString()));
+            var refresh = json.RootElement.GetProperty("refreshToken").GetString();
+            Assert.False(string.IsNullOrEmpty(refresh));
+            return refresh;
+        }).ToList();
+        Assert.Equal(refreshTokens.Count, refreshTokens.Distinct().Count());
     }
 
     [When("I sign in as the admin with a wrong password")]
