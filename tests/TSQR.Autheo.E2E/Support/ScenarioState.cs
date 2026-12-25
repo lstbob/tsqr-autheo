@@ -27,4 +27,6 @@ public sealed class ScenarioState
     public string? ResetToken { get; set; }
 
     public List<int> Statuses { get; } = [];
+
+    public List<string> ParallelBodies { get; } = [];
 }
