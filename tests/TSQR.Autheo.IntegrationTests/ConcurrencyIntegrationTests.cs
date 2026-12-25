@@ -174,16 +174,21 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     {
         using var client = fixture.CreateClient();
         var account = await TestAccounts.RegisterAsync(client);
-        await Task.WhenAll(Enumerable.Range(0, 2)
-            .Select(_ => TestAccounts.LoginRawAsync(client, account.Email, account.Password)));
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            using var parallel = fixture.CreateClient();
+            return await TestAccounts.LoginRawAsync(parallel, account.Email, account.Password);
+        }));
 
         for (var i = 0; i < 5; i++)
         {
-            var wrong = await TestAccounts.LoginRawAsync(client, account.Email, "Wrong-Passw0rd-99");
+            using var other = fixture.CreateClient();
+            var wrong = await TestAccounts.LoginRawAsync(other, account.Email, "Wrong-Passw0rd-99");
             Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         }
 
-        var locked = await TestAccounts.LoginRawAsync(client, account.Email, account.Password);
+        using var last = fixture.CreateClient();
+        var locked = await TestAccounts.LoginRawAsync(last, account.Email, account.Password);
         Assert.Contains("Too many failed sign-in attempts", await locked.Content.ReadAsStringAsync());
     }
 }
