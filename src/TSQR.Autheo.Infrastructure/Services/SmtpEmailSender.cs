@@ -43,11 +43,15 @@ public sealed class SmtpEmailSender(
         try
         {
             await client.SendMailAsync(message);
-            logger.LogInformation("Password reset email sent to {Email}.", email);
+            logger.LogInformation("Password reset email sent.");
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not send password reset email to {Email}.", email);
+            logger.LogError(
+                "Could not send password reset email. {Error} {Status} {Cause}",
+                ex.GetType().Name,
+                (ex as SmtpException)?.StatusCode,
+                ex.InnerException?.GetType().Name);
             throw;
         }
     }

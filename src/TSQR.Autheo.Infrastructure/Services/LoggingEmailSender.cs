@@ -27,8 +27,7 @@ public sealed class LoggingEmailSender(
         }
 
         logger.LogWarning(
-            "Password reset for {Email}. Expires at {ExpiresAt:O}. Reset URL: {ResetUrl}",
-            email,
+            "Password reset requested. Expires at {ExpiresAt:O}. Reset URL: {ResetUrl}",
             expiresAt,
             BuildResetUrl(token));
 

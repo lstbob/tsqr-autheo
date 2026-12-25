@@ -4,6 +4,8 @@ public static class E2EConfig
 {
     public static string BaseUrl => Required("TSQR_BASE_URL");
 
+    public static string MailUrl => Required("TSQR_MAIL_URL");
+
     public static string AdminEmail => Optional("TSQR_ADMIN_EMAIL", "admin@townssquare.local");
 
     public static string AdminPassword => Optional("TSQR_ADMIN_PASSWORD", "ChangeMe!123");

@@ -4,7 +4,7 @@ public sealed class EmailOptions
 {
     public string FromAddress { get; set; } = "no-reply@townssquare.local";
     public string FromName { get; set; } = "TownsSquare";
-    public string PasswordResetUrl { get; set; } = "http://localhost:3000/portal/reset-password";
+    public string PasswordResetUrl { get; set; } = "http://localhost:3000/reset-password";
 
     /// <summary>
     /// Local-development fallback. When enabled, the logging sender writes the

@@ -65,7 +65,7 @@ Environment variables:
 | `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
 | `ServiceCredentials__Identity` | Credential of identity. It opens `/change-email`, and `/internal/auth/exchange` for autheo's own audience only. It must differ from the gateway credential, or autheo does not start |
 | `Identity__InternalApiKey` | Key that autheo sends to identity for role grants. Used only when `Identity__UseRoleGrants` is `true` |
-| `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/portal/reset-password`) |
+| `Email__PasswordResetUrl` | Base URL used in the password-reset link (e.g. `http://localhost:3000/reset-password`) |
 | `Email__LogResetToken` | Local-dev only: log the raw reset token when no SMTP server is configured. Never enable in production |
 | `Email__SmtpHost` | SMTP host; when set, reset messages are delivered by email instead of the local logger |
 | `Email__SmtpPort` / `Email__SmtpUseSsl` | SMTP port (default `587`) and TLS toggle |
