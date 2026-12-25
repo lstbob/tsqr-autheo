@@ -80,7 +80,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         await uow.Connection.ExecuteAsync(
             "UPDATE Users SET LastLoginAt = GREATEST(COALESCE(LastLoginAt, @At), @At) WHERE Id = @Id",
             new { Id = id.Value, At = at });
-        await uow.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<bool> TryRehashPasswordAsync(
@@ -89,7 +88,6 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         var affected = await uow.Connection.ExecuteAsync(
             "UPDATE Users SET PasswordHash = @NewHash, UpdatedAt = @At WHERE Id = @Id AND PasswordHash = @ExpectedHash",
             new { Id = id.Value, ExpectedHash = expectedHash, NewHash = newHash, At = at });
-        await uow.SaveChangesAsync(cancellationToken);
         return affected == 1;
     }
 

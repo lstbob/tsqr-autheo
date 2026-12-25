@@ -97,6 +97,29 @@ public class UserRepositoryConcurrencyTests
         Assert.True(changed);
     }
 
+    [Fact]
+    public async Task RecordLoginAsync_LeavesTheCommitToTheCaller()
+    {
+        var uow = new FakeSqlUnitOfWork(new FakeSqlConnection());
+        var repository = new UserRepository(uow);
+
+        await repository.RecordLoginAsync(new UserId(Guid.NewGuid()), DateTime.UtcNow);
+
+        Assert.Equal(0, uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task TryRehashPasswordAsync_LeavesTheCommitToTheCaller()
+    {
+        var uow = new FakeSqlUnitOfWork(new FakeSqlConnection());
+        var repository = new UserRepository(uow);
+
+        await repository.TryRehashPasswordAsync(
+            new UserId(Guid.NewGuid()), "old-hash", "new-hash", DateTime.UtcNow);
+
+        Assert.Equal(0, uow.SaveCount);
+    }
+
     private static User NewUser(long rowVersion) =>
         User.Rehydrate(
             new UserId(Guid.NewGuid()),
@@ -149,8 +172,12 @@ public class UserRepositoryConcurrencyTests
     private sealed class FakeSqlUnitOfWork(ISqlConnection connection) : ISqlUnitOfWork
     {
         public ISqlConnection Connection { get; } = connection;
+        public int SaveCount { get; private set; }
 
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(0);
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            SaveCount++;
+            return Task.FromResult(0);
+        }
     }
 }
