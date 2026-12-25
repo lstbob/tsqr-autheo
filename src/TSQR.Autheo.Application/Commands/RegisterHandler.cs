@@ -1,47 +1,39 @@
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
-using TSQR.Common.Errors;
 using TSQR.Common.Interactors;
 using TSQR.Common.Results;
 
 namespace TSQR.Autheo.Application.Commands;
 
-public sealed record RegisteredUser(Guid Id, string Email, string FullName, string Role);
-
 public sealed class RegisterHandler(
     IUserRepository userRepo,
-    IPasswordHasher hasher,
-    IUnitOfWork uow) : IInteractor<RegisterCommand, Result<RegisteredUser>>
+    AccountEmails emails) : IInteractor<RegisterCommand, Result>
 {
-    public async Task<Result<RegisteredUser>> ExecuteAsync(RegisterCommand cmd, CancellationToken ct = default)
+    public async Task<Result> ExecuteAsync(RegisterCommand cmd, CancellationToken ct = default)
     {
-        var email = (cmd.Email ?? "").Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(cmd.Password))
-            return new ValidationError("Credentials", "Email and password are required.");
-        var policy = PasswordPolicy.Validate(cmd.Password, "Password");
-        if (policy.IsFailure)
-            return policy.Error;
-        if (string.IsNullOrWhiteSpace(cmd.FullName))
-            return new ValidationError("FullName", "Full name is required.");
+        var registration = User.Register(new UserId(Guid.NewGuid()), cmd.Email, cmd.FullName);
+        if (registration.IsFailure)
+            return registration.Error;
 
-        if (await userRepo.GetByEmailAsync(email, ct) is not null)
-            return new ValidationError("Email", "A user with this email already exists.");
+        var user = registration.Value;
+        var existing = await userRepo.GetByEmailAsync(user.Email, ct);
 
-        // Public registration can never choose its role. Elevation is an
-        // admin-only operation; every self-registered account starts Regular.
-        var createResult = User.Create(
-            new UserId(Guid.NewGuid()),
-            email,
-            hasher.Hash(cmd.Password),
-            cmd.FullName.Trim(),
-            RoleName.Regular);
-        if (createResult.IsFailure)
-            return createResult.Error;
+        if (existing is not null && !existing.IsRegistrationExpired(DateTime.UtcNow))
+        {
+            if (existing.IsEmailConfirmed)
+                await emails.SendAccountExistsAsync(existing, ct);
+            else
+                await emails.SendPasswordLinkAsync(existing, ct);
+            return Result.Success();
+        }
 
-        var user = createResult.Value;
-        await userRepo.AddAsync(user, ct);
-        await uow.SaveChangesAsync(ct);
+        // If a parallel registration takes the address first, that request sends the email.
+        if (existing is not null && !await userRepo.TryDeleteAsync(existing, ct))
+            return Result.Success();
+        if (!await userRepo.TryAddAsync(user, ct))
+            return Result.Success();
 
-        return new RegisteredUser(user.Id.Value, user.Email, user.FullName, user.Role.ToClaimValue());
+        await emails.SendPasswordLinkAsync(user, ct);
+        return Result.Success();
     }
 }

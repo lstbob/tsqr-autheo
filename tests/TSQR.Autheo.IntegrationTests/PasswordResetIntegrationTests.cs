@@ -14,7 +14,7 @@ public sealed class PasswordResetIntegrationTests(AutheoFixture fixture)
     public async Task A_password_reset_request_stores_only_the_hash_of_the_token()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         var response = await client.PostAsJsonAsync(
             "/api/auth/forgot-password", new ForgotPasswordRequest(account.Email));
@@ -27,7 +27,7 @@ public sealed class PasswordResetIntegrationTests(AutheoFixture fixture)
         var raw = await fixture.ScalarAsync<long>(
             "SELECT COUNT(*) FROM PasswordResetTokens WHERE TokenHash = @Raw", ("Raw", sent.Token));
         var total = await fixture.ScalarAsync<long>(
-            "SELECT COUNT(*) FROM PasswordResetTokens WHERE UserId = @Id", ("Id", account.Id));
+            "SELECT COUNT(*) FROM PasswordResetTokens WHERE UserId = @Id AND NOT IsUsed", ("Id", account.Id));
         Assert.Equal(1, hashes);
         Assert.Equal(0, raw);
         Assert.Equal(1, total);
@@ -37,7 +37,7 @@ public sealed class PasswordResetIntegrationTests(AutheoFixture fixture)
     public async Task A_password_reset_changes_the_password()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest(account.Email));
         var token = fixture.Factory.EmailSender.Sent.Single(s => s.Email == account.Email).Token;
 
@@ -59,7 +59,7 @@ public sealed class PasswordResetIntegrationTests(AutheoFixture fixture)
     public async Task A_used_reset_token_is_rejected_the_second_time()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest(account.Email));
         var token = fixture.Factory.EmailSender.Sent.Single(s => s.Email == account.Email).Token;
         (await client.PostAsJsonAsync(

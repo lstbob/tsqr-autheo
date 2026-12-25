@@ -13,7 +13,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_stale_row_version_throws_a_conflict_and_keeps_the_first_change()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         using var firstUow = new DapperUnitOfWork(fixture.ConnectionString);
         using var secondUow = new DapperUnitOfWork(fixture.ConnectionString);
         var first = new UserRepository(firstUow);
@@ -40,7 +40,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_stale_row_version_gives_a_conflict()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         fixture.Factory.StaleRow.TargetUserId = account.Id;
         try
         {

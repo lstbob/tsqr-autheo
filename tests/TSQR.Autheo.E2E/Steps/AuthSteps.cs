@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Reqnroll;
 using TSQR.Autheo.E2E.Support;
 
@@ -26,11 +25,8 @@ public sealed class AuthSteps(ScenarioState state)
     }
 
     [Given("the new user is registered")]
-    public async Task GivenTheNewUserIsRegistered()
-    {
-        await RegisterNewUser();
-        Assert.Equal(200, StatusCode);
-    }
+    public Task GivenTheNewUserIsRegistered() =>
+        Registration.Complete(state.Api, state.Email!, state.Password!, state.FullName!);
 
     [Given("I hold a refresh token of the admin")]
     public async Task GivenIHoldARefreshTokenOfTheAdmin()
@@ -43,8 +39,7 @@ public sealed class AuthSteps(ScenarioState state)
     public async Task GivenANewlyRegisteredUserWhoIsSignedIn()
     {
         GivenANewUserWithAUniqueEmail();
-        await RegisterNewUser();
-        Assert.Equal(200, StatusCode);
+        await GivenTheNewUserIsRegistered();
         await SignIn(state.Email!, state.Password!);
         Assert.Equal(200, StatusCode);
     }
@@ -121,14 +116,16 @@ public sealed class AuthSteps(ScenarioState state)
     public Task WhenIRequestAPasswordResetForTheNewUser() =>
         PostJson(ForgotPasswordPath, new { email = state.Email });
 
+    [When("I open the password link in the email")]
+    public async Task WhenIOpenThePasswordLinkInTheEmail() =>
+        state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, Registration.LinkSubject);
+
     [When("I open the reset link in the email")]
-    public async Task WhenIOpenTheResetLinkInTheEmail()
-    {
-        var link = Regex.Match(await Mailbox.WaitForText(state.Email!), @"https?://\S+/reset-password\?token=(\S+)");
-        Assert.True(link.Success, "The email has no reset link.");
-        Assert.DoesNotContain("/portal", link.Value);
-        state.ResetToken = Uri.UnescapeDataString(link.Groups[1].Value);
-    }
+    public async Task WhenIOpenTheResetLinkInTheEmail() =>
+        state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, "Reset your TownsSquare password");
+
+    [Then("the user gets the email {string}")]
+    public Task ThenTheUserGetsTheEmail(string subject) => Mailbox.WaitForText(state.Email!, subject);
 
     [When("I set the new password {string} with the link")]
     public async Task WhenISetTheNewPasswordWithTheLink(string newPassword)
@@ -223,7 +220,7 @@ public sealed class AuthSteps(ScenarioState state)
     private int StatusCode => (int)(state.Response ?? throw new InvalidOperationException("No request was sent.")).StatusCode;
 
     private Task RegisterNewUser() =>
-        PostJson(RegisterPath, new { email = state.Email, password = state.Password, fullName = state.FullName });
+        PostJson(RegisterPath, new { email = state.Email, fullName = state.FullName });
 
     private async Task SignIn(string email, string password)
     {

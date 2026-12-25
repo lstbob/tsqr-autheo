@@ -9,9 +9,7 @@ public record ForgotPasswordCommand(string Email);
 
 public sealed class ForgotPasswordHandler(
     IUserRepository userRepo,
-    IPasswordResetTokenRepository tokenRepo,
-    IEmailSender emailSender,
-    IUnitOfWork uow)
+    AccountEmails emails)
     : IInteractor<ForgotPasswordCommand, Result>
 {
     public async Task<Result> ExecuteAsync(ForgotPasswordCommand command, CancellationToken ct = default)
@@ -24,31 +22,10 @@ public sealed class ForgotPasswordHandler(
 
         // Keep the endpoint response identical for unknown addresses so it
         // cannot be used for account enumeration.
-        if (user is null)
+        if (user is null || user.IsRegistrationExpired(DateTime.UtcNow))
             return Result.Success();
 
-        await tokenRepo.RevokeAllForUserAsync(user.Id.Value, ct);
-
-        var token = PasswordResetTokenSecret.Create();
-        var resetToken = PasswordResetToken.Create(
-            user.Id.Value,
-            PasswordResetTokenSecret.Hash(token),
-            DateTime.UtcNow.AddHours(1));
-
-        await tokenRepo.AddAsync(resetToken, ct);
-        await uow.SaveChangesAsync(ct);
-
-        try
-        {
-            await emailSender.SendPasswordResetAsync(
-                user.Email, token, resetToken.ExpiresAt, ct);
-        }
-        catch (Exception) when (!ct.IsCancellationRequested)
-        {
-            // Delivery failure must not turn a valid account into a different
-            // HTTP response than an unknown one. The sender logs the failure.
-        }
-
+        await emails.SendPasswordLinkAsync(user, ct);
         return Result.Success();
     }
 }

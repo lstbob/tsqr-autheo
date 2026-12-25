@@ -10,6 +10,7 @@ namespace TSQR.Autheo.Tests;
 internal sealed class FakeUserRepository : IUserRepository
 {
     public List<User> Users { get; } = [];
+    public bool AddLosesRace { get; set; }
 
     public Task<User?> GetByIdAsync(
         UserId id,
@@ -21,18 +22,42 @@ internal sealed class FakeUserRepository : IUserRepository
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
 
-    public Task AddAsync(
+    public Task<bool> TryAddAsync(
         User user,
         CancellationToken cancellationToken = default)
     {
+        if (AddLosesRace)
+            return Task.FromResult(false);
+
         Users.Add(user);
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
+
+    public Task<bool> TryDeleteAsync(
+        User user,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Users.Remove(user));
 
     public Task UpdateAsync(
         User user,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+}
+
+internal static class TestUsers
+{
+    public static User Unconfirmed(string email, TimeSpan age) =>
+        User.Rehydrate(
+            new UserId(Guid.NewGuid()),
+            email,
+            "!",
+            "Unconfirmed User",
+            RoleName.Regular,
+            isActive: true,
+            isEmailConfirmed: false,
+            createdAt: DateTime.UtcNow - age,
+            updatedAt: DateTime.UtcNow - age,
+            lastLoginAt: null);
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork
@@ -82,6 +107,8 @@ internal sealed class ManualTimeProvider : TimeProvider
 internal sealed class FakeEmailSender : IEmailSender
 {
     public List<SentReset> Sent { get; } = [];
+    public List<SentReset> RegistrationLinks { get; } = [];
+    public List<string> AccountExists { get; } = [];
     public Exception? SendException { get; set; }
 
     public Task SendPasswordResetAsync(
@@ -94,6 +121,28 @@ internal sealed class FakeEmailSender : IEmailSender
             throw SendException;
 
         Sent.Add(new SentReset(email, token, expiresAt));
+        return Task.CompletedTask;
+    }
+
+    public Task SendRegistrationLinkAsync(
+        string email,
+        string token,
+        DateTime expiresAt,
+        CancellationToken ct = default)
+    {
+        if (SendException is not null)
+            throw SendException;
+
+        RegistrationLinks.Add(new SentReset(email, token, expiresAt));
+        return Task.CompletedTask;
+    }
+
+    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
+    {
+        if (SendException is not null)
+            throw SendException;
+
+        AccountExists.Add(email);
         return Task.CompletedTask;
     }
 

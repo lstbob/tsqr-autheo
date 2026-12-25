@@ -22,7 +22,7 @@ public sealed class LoginAndMeIntegrationTests(AutheoFixture fixture)
     public async Task Login_stores_a_refresh_token()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
@@ -41,7 +41,7 @@ public sealed class LoginAndMeIntegrationTests(AutheoFixture fixture)
     public async Task The_access_token_from_login_opens_the_profile()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
         var serviceToken = await TestAccounts.ExchangeForAutheoAsync(client, tokens.AccessToken);
@@ -60,7 +60,7 @@ public sealed class LoginAndMeIntegrationTests(AutheoFixture fixture)
     public async Task A_wrong_password_returns_400_and_stores_no_refresh_token()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         var response = await TestAccounts.LoginRawAsync(client, account.Email, "Wrong-Passw0rd");
 

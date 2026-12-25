@@ -46,7 +46,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     public async Task A_request_to_me_with_a_valid_token_signed_by_the_test_key_is_accepted()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var token = fixture.Tokens.CreateUserToken(account.Id);
 
         using var request = TestAccounts.Bearer(HttpMethod.Get, "/api/auth/me", token);
@@ -59,7 +59,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     public async Task Change_email_without_a_service_credential_returns_403()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var token = fixture.Tokens.CreateUserToken(account.Id);
 
         using var request = TestAccounts.Bearer(
@@ -77,7 +77,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     public async Task Change_email_without_the_identity_credential_returns_403(string header, string credential)
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var token = fixture.Tokens.CreateUserToken(account.Id);
 
         using var request = TestAccounts.Bearer(
@@ -96,7 +96,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     public async Task Change_email_with_the_identity_credential_changes_the_row()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var token = fixture.Tokens.CreateUserToken(account.Id);
         var newEmail = TestAccounts.NewEmail();
 
@@ -119,7 +119,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     public async Task Exchange_with_an_allowed_service_credential_returns_a_token(string credential, string audience)
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
         using var response = await TestAccounts.ExchangeRawAsync(client, tokens.AccessToken, audience, credential);
@@ -136,7 +136,7 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
         string header, string? credential, string audience)
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
         using var response = await TestAccounts.ExchangeRawAsync(

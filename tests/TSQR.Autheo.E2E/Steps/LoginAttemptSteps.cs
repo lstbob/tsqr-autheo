@@ -10,7 +10,6 @@ namespace TSQR.Autheo.E2E.Steps;
 public sealed class LoginAttemptSteps(ScenarioState state)
 {
     private const string LoginPath = "api/auth/login";
-    private const string RegisterPath = "api/auth/register";
     private const string WrongPassword = "Wrong-Test-Pass-99!";
     private const string InvalidMessage = "Invalid email or password.";
 
@@ -34,8 +33,7 @@ public sealed class LoginAttemptSteps(ScenarioState state)
         state.Email = $"e2e-{Guid.NewGuid():N}@townssquare.local";
         state.Password = "E2e-Test-Pass-123!";
         state.FullName = "E2E User";
-        var (status, _) = await Post(RegisterPath, new { email = state.Email, password = state.Password, fullName = state.FullName });
-        Assert.Equal(200, status);
+        await Registration.Complete(state.Api, state.Email, state.Password, state.FullName);
     }
 
     [Given("a registered user whose email is locked after {int} failed sign-ins")]
