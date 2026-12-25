@@ -75,6 +75,22 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         user.SetRowVersion(newRowVersion.Value);
     }
 
+    public async Task RecordLoginAsync(UserId id, DateTime at, CancellationToken cancellationToken = default)
+    {
+        await uow.Connection.ExecuteAsync(
+            "UPDATE Users SET LastLoginAt = GREATEST(COALESCE(LastLoginAt, @At), @At) WHERE Id = @Id",
+            new { Id = id.Value, At = at });
+    }
+
+    public async Task<bool> TryRehashPasswordAsync(
+        UserId id, string expectedHash, string newHash, DateTime at, CancellationToken cancellationToken = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            "UPDATE Users SET PasswordHash = @NewHash, UpdatedAt = @At WHERE Id = @Id AND PasswordHash = @ExpectedHash",
+            new { Id = id.Value, ExpectedHash = expectedHash, NewHash = newHash, At = at });
+        return affected == 1;
+    }
+
     private static User Map(UserRow r) => User.Rehydrate(
         new UserId(r.Id),
         r.Email,

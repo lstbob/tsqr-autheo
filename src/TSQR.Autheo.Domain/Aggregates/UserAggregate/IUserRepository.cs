@@ -6,6 +6,8 @@ public interface IUserRepository
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task AddAsync(User user, CancellationToken cancellationToken = default);
     Task UpdateAsync(User user, CancellationToken cancellationToken = default);
+    Task RecordLoginAsync(UserId id, DateTime at, CancellationToken cancellationToken = default);
+    Task<bool> TryRehashPasswordAsync(UserId id, string expectedHash, string newHash, DateTime at, CancellationToken cancellationToken = default);
 }
 
 public interface IRefreshTokenRepository
