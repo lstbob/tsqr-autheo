@@ -178,6 +178,13 @@ public sealed class AuthSteps(ScenarioState state)
     public void ThenTheResponseJsonDoesNotHave(string jsonPath) =>
         Assert.False(TryResolve(jsonPath, out _), $"The response JSON has a value at \"{jsonPath}\".");
 
+    [Then("the answer does not come from the token exchange")]
+    public void ThenTheAnswerDoesNotComeFromTheTokenExchange()
+    {
+        Assert.True(StatusCode is 404 or 502, $"Status was {StatusCode}.");
+        Assert.NotEqual("application/json", state.Response!.Content.Headers.ContentType?.MediaType);
+    }
+
     [Then("the access token is signed with {string}")]
     public void ThenTheAccessTokenIsSignedWith(string algorithm)
     {
