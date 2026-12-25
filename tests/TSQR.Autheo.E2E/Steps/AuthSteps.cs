@@ -93,6 +93,27 @@ public sealed class AuthSteps(ScenarioState state)
     [When("I sign in as the admin")]
     public Task WhenISignInAsTheAdmin() => SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword);
 
+    [When("I sign in as the admin four times at the same time")]
+    public async Task WhenISignInAsTheAdminFourTimesAtTheSameTime()
+    {
+        var body = JsonSerializer.Serialize(new { email = E2EConfig.AdminEmail, password = E2EConfig.AdminPassword });
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await state.Api.PostAsync(LoginPath.TrimStart('/'), content);
+            return (int)response.StatusCode;
+        }));
+        state.Statuses.Clear();
+        state.Statuses.AddRange(statuses);
+    }
+
+    [Then("every response status is {int}")]
+    public void ThenEveryResponseStatusIs(int status)
+    {
+        Assert.Equal(4, state.Statuses.Count);
+        Assert.All(state.Statuses, s => Assert.Equal(status, s));
+    }
+
     [When("I sign in as the admin with a wrong password")]
     public Task WhenISignInAsTheAdminWithAWrongPassword() =>
         SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword + "-wrong");

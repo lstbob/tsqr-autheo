@@ -32,6 +32,71 @@ public class UserRepositoryConcurrencyTests
         Assert.Equal(99, user.RowVersion);
     }
 
+    [Fact]
+    public async Task A_password_change_based_on_a_stale_row_version_is_refused()
+    {
+        var connection = new FakeSqlConnection { ScalarResult = null };
+        var repository = new UserRepository(new FakeSqlUnitOfWork(connection));
+        var user = NewUser(rowVersion: 42);
+        Assert.True(user.ChangePassword("second-change-hash").IsSuccess);
+
+        var exception = await Assert.ThrowsAsync<ConcurrencyConflictException>(
+            () => repository.UpdateAsync(user));
+
+        Assert.Equal("Users", exception.EntityName);
+    }
+
+    [Fact]
+    public async Task RecordLoginAsync_DoesNotCheckTheRowVersionAndTouchesOnlyLastLoginAt()
+    {
+        var connection = new FakeSqlConnection();
+        var repository = new UserRepository(new FakeSqlUnitOfWork(connection));
+
+        await repository.RecordLoginAsync(new UserId(Guid.NewGuid()), DateTime.UtcNow);
+
+        Assert.Contains("LastLoginAt", connection.LastSql);
+        Assert.DoesNotContain("xmin", connection.LastSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RowVersion", connection.LastSql);
+        Assert.DoesNotContain("FullName", connection.LastSql);
+        Assert.DoesNotContain("PasswordHash", connection.LastSql);
+        Assert.DoesNotContain("Email", connection.LastSql);
+    }
+
+    [Fact]
+    public async Task RecordLoginAsync_WhenTheRowIsGone_DoesNotThrow()
+    {
+        var connection = new FakeSqlConnection { ExecuteResult = 0 };
+        var repository = new UserRepository(new FakeSqlUnitOfWork(connection));
+
+        await repository.RecordLoginAsync(new UserId(Guid.NewGuid()), DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task TryRehashPasswordAsync_WhenAnotherHashIsStored_ReturnsFalse()
+    {
+        var connection = new FakeSqlConnection { ExecuteResult = 0 };
+        var repository = new UserRepository(new FakeSqlUnitOfWork(connection));
+
+        var changed = await repository.TryRehashPasswordAsync(
+            new UserId(Guid.NewGuid()), "old-hash", "new-hash", DateTime.UtcNow);
+
+        Assert.False(changed);
+        Assert.Contains("PasswordHash", connection.LastSql);
+        Assert.DoesNotContain("xmin", connection.LastSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TryRehashPasswordAsync_WhenTheRowChanged_ReturnsTrue()
+    {
+        var connection = new FakeSqlConnection { ExecuteResult = 1 };
+        var repository = new UserRepository(new FakeSqlUnitOfWork(connection));
+
+        var changed = await repository.TryRehashPasswordAsync(
+            new UserId(Guid.NewGuid()), "old-hash", "new-hash", DateTime.UtcNow);
+
+        Assert.True(changed);
+    }
+
     private static User NewUser(long rowVersion) =>
         User.Rehydrate(
             new UserId(Guid.NewGuid()),

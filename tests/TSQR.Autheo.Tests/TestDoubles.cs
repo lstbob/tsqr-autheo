@@ -10,16 +10,21 @@ namespace TSQR.Autheo.Tests;
 internal sealed class FakeUserRepository : IUserRepository
 {
     public List<User> Users { get; } = [];
+    public bool ReadCopies { get; set; }
+    public Action<User>? AfterRead { get; set; }
+    public int UpdateCount { get; private set; }
+    public List<(UserId Id, DateTime At)> RecordLoginCalls { get; } = [];
+    public List<(UserId Id, string ExpectedHash, string NewHash)> RehashCalls { get; } = [];
 
     public Task<User?> GetByIdAsync(
         UserId id,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(Users.FirstOrDefault(u => u.Id.Value == id.Value));
+        Task.FromResult(Read(Users.FirstOrDefault(u => u.Id.Value == id.Value)));
 
     public Task<User?> GetByEmailAsync(
         string email,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
+        Task.FromResult(Read(Users.FirstOrDefault(u => u.Email == email)));
 
     public Task AddAsync(
         User user,
@@ -31,8 +36,52 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public Task UpdateAsync(
         User user,
-        CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
+        CancellationToken cancellationToken = default)
+    {
+        UpdateCount++;
+        return Task.CompletedTask;
+    }
+
+    public Task RecordLoginAsync(
+        UserId id,
+        DateTime at,
+        CancellationToken cancellationToken = default)
+    {
+        RecordLoginCalls.Add((id, at));
+        Users.FirstOrDefault(u => u.Id.Value == id.Value)?.RecordLogin(at);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> TryRehashPasswordAsync(
+        UserId id,
+        string expectedHash,
+        string newHash,
+        DateTime at,
+        CancellationToken cancellationToken = default)
+    {
+        RehashCalls.Add((id, expectedHash, newHash));
+        var stored = Users.FirstOrDefault(u => u.Id.Value == id.Value);
+        if (stored is null || stored.PasswordHash != expectedHash)
+            return Task.FromResult(false);
+
+        stored.ChangePassword(newHash);
+        return Task.FromResult(true);
+    }
+
+    private User? Read(User? stored)
+    {
+        if (stored is null)
+            return null;
+
+        var result = ReadCopies
+            ? User.Rehydrate(
+                stored.Id, stored.Email, stored.PasswordHash, stored.FullName, stored.Role,
+                stored.IsActive, stored.IsEmailConfirmed, stored.CreatedAt, stored.UpdatedAt,
+                stored.LastLoginAt, stored.RowVersion)
+            : stored;
+        AfterRead?.Invoke(stored);
+        return result;
+    }
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork

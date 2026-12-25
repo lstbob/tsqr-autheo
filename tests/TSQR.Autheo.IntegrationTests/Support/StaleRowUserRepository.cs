@@ -38,4 +38,15 @@ public sealed class StaleRowUserRepository(
 
         await inner.UpdateAsync(user, cancellationToken);
     }
+
+    public Task RecordLoginAsync(UserId id, DateTime at, CancellationToken cancellationToken = default) =>
+        inner.RecordLoginAsync(id, at, cancellationToken);
+
+    public Task<bool> TryRehashPasswordAsync(
+        UserId id,
+        string expectedHash,
+        string newHash,
+        DateTime at,
+        CancellationToken cancellationToken = default) =>
+        inner.TryRehashPasswordAsync(id, expectedHash, newHash, at, cancellationToken);
 }
