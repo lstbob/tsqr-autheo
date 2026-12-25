@@ -44,15 +44,11 @@ public sealed class LoginHandler(
         if (grants.IsFailure)
             return grants.Error;
 
+        var now = DateTime.UtcNow;
         if (hasher.NeedsRehash(user.PasswordHash))
-        {
-            var rehash = user.ChangePassword(hasher.Hash(cmd.Password));
-            if (rehash.IsFailure)
-                return rehash.Error;
-        }
+            await userRepo.TryRehashPasswordAsync(user.Id, user.PasswordHash, hasher.Hash(cmd.Password), now, ct);
 
-        user.RecordLogin(DateTime.UtcNow);
-        await userRepo.UpdateAsync(user, ct);
+        await userRepo.RecordLoginAsync(user.Id, now, ct);
 
         var (accessToken, expiresAt, plainRefresh) =
             jwt.IssueAccessToken(user, communityId, grants.Value, cmd.ClientIp);

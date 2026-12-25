@@ -17,6 +17,9 @@ public interface IUserRepository
     /// the stored user changed or no longer exists.
     /// </summary>
     Task<bool> TryDeleteAsync(User user, CancellationToken cancellationToken = default);
+
+    Task RecordLoginAsync(UserId id, DateTime at, CancellationToken cancellationToken = default);
+    Task<bool> TryRehashPasswordAsync(UserId id, string expectedHash, string newHash, DateTime at, CancellationToken cancellationToken = default);
 }
 
 public interface IRefreshTokenRepository
