@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Reqnroll;
 using TSQR.Autheo.E2E.Support;
 
@@ -115,6 +116,29 @@ public sealed class AuthSteps(ScenarioState state)
     [When("I request a password reset for the admin")]
     public Task WhenIRequestAPasswordResetForTheAdmin() =>
         PostJson(ForgotPasswordPath, new { email = E2EConfig.AdminEmail });
+
+    [When("I request a password reset for the new user")]
+    public Task WhenIRequestAPasswordResetForTheNewUser() =>
+        PostJson(ForgotPasswordPath, new { email = state.Email });
+
+    [When("I open the reset link in the email")]
+    public async Task WhenIOpenTheResetLinkInTheEmail()
+    {
+        var link = Regex.Match(await Mailbox.WaitForText(state.Email!), @"https?://\S+/reset-password\?token=(\S+)");
+        Assert.True(link.Success, "The email has no reset link.");
+        Assert.DoesNotContain("/portal", link.Value);
+        state.ResetToken = Uri.UnescapeDataString(link.Groups[1].Value);
+    }
+
+    [When("I set the new password {string} with the link")]
+    public async Task WhenISetTheNewPasswordWithTheLink(string newPassword)
+    {
+        await PostJson(ResetPasswordPath, new { token = state.ResetToken, newPassword });
+        if (StatusCode == 200)
+        {
+            state.Password = newPassword;
+        }
+    }
 
     [Then("the response JSON does not have {string}")]
     public void ThenTheResponseJsonDoesNotHave(string jsonPath) =>
