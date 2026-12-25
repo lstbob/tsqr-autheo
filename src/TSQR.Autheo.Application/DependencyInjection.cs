@@ -28,7 +28,8 @@ public static class DependencyInjection
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IJwksService, JwksService>();
 
-        services.AddScoped<IInteractor<RegisterCommand, Result<RegisteredUser>>, RegisterHandler>();
+        services.AddScoped<AccountEmails>();
+        services.AddScoped<IInteractor<RegisterCommand, Result>, RegisterHandler>();
         services.AddScoped<IInteractor<LoginCommand, Result<AuthTokenResponse>>, LoginHandler>();
         services.AddScoped<IInteractor<RefreshCommand, Result<AuthTokenResponse>>, RefreshHandler>();
         services.AddScoped<IInteractor<RevokeCommand, Result>, RevokeHandler>();

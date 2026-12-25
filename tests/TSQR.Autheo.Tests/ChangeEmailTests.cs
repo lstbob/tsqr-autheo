@@ -43,6 +43,24 @@ public class ChangeEmailTests
         Assert.Equal(0, uow.SaveCount);
     }
 
+    [Theory]
+    [InlineData(23, false)]
+    [InlineData(25, true)]
+    public async Task ChangeEmail_UnconfirmedRegistration_HoldsTheAddressForOneDay(int ageInHours, bool isFree)
+    {
+        var user = NewUser("old@example.com");
+        var pending = TestUsers.Unconfirmed("wanted@example.com", TimeSpan.FromHours(ageInHours));
+        var repo = new FakeUserRepository();
+        repo.Users.AddRange([user, pending]);
+        var handler = new ChangeEmailHandler(repo, new FakeUnitOfWork());
+
+        var result = await handler.ExecuteAsync(
+            new ChangeEmailCommand(user.Id.Value, "wanted@example.com"));
+
+        Assert.Equal(isFree, result.IsSuccess);
+        Assert.Equal(!isFree, repo.Users.Contains(pending));
+    }
+
     [Fact]
     public async Task ChangeEmail_UserNotFound_ReturnsNotFound()
     {

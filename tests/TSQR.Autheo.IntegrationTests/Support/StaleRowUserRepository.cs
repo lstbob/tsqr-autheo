@@ -20,8 +20,11 @@ public sealed class StaleRowUserRepository(
     public Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default) =>
         inner.GetByEmailAsync(email, cancellationToken);
 
-    public Task AddAsync(User user, CancellationToken cancellationToken = default) =>
-        inner.AddAsync(user, cancellationToken);
+    public Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default) =>
+        inner.TryAddAsync(user, cancellationToken);
+
+    public Task<bool> TryDeleteAsync(User user, CancellationToken cancellationToken = default) =>
+        inner.TryDeleteAsync(user, cancellationToken);
 
     public async Task UpdateAsync(User user, CancellationToken cancellationToken = default)
     {

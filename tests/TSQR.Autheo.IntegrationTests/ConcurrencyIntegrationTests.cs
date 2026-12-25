@@ -15,7 +15,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_stale_row_version_throws_a_conflict_and_keeps_the_first_change()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         using var firstUow = new DapperUnitOfWork(fixture.ConnectionString);
         using var secondUow = new DapperUnitOfWork(fixture.ConnectionString);
         var first = new UserRepository(firstUow);
@@ -42,7 +42,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_stale_row_version_gives_a_conflict()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
         var serviceToken = await TestAccounts.ExchangeForAutheoAsync(client, tokens.AccessToken);
         fixture.Factory.StaleRow.TargetUserId = account.Id;
@@ -73,7 +73,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task Four_parallel_logins_of_one_user_all_return_200()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 4)
             .Select(_ => TestAccounts.LoginRawAsync(client, account.Email, account.Password)));
@@ -96,7 +96,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_login_ignores_a_stale_row_version_and_keeps_a_concurrent_change()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         fixture.Factory.StaleRow.TargetUserId = account.Id;
         try
         {
@@ -121,7 +121,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task RecordLoginAsync_keeps_a_change_made_after_the_row_was_read()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         using var uow = new DapperUnitOfWork(fixture.ConnectionString);
         var repository = new UserRepository(uow);
         var copy = await repository.GetByIdAsync(new UserId(account.Id));
@@ -144,7 +144,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task A_rehash_loses_to_a_concurrent_password_change_and_keeps_the_newer_hash()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         using var uow = new DapperUnitOfWork(fixture.ConnectionString);
         var repository = new UserRepository(uow);
         var copy = await repository.GetByIdAsync(new UserId(account.Id));
@@ -167,7 +167,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task TryRehashPasswordAsync_replaces_the_hash_that_was_verified()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         using var uow = new DapperUnitOfWork(fixture.ConnectionString);
         var repository = new UserRepository(uow);
         var copy = await repository.GetByIdAsync(new UserId(account.Id));
@@ -187,7 +187,7 @@ public sealed class ConcurrencyIntegrationTests(AutheoFixture fixture)
     public async Task Failed_sign_ins_still_lock_the_account_after_parallel_logins()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
         {
             using var parallel = fixture.CreateClient();

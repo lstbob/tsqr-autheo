@@ -92,6 +92,26 @@ public class LoginHandlerTests
             new InMemoryLoginAttemptTracker(new AccountLockoutOptions(), _time),
             new FakeUnitOfWork());
 
+    [Fact]
+    public async Task Login_UnconfirmedUser_IsRejectedWithTheWorkOfAnUnknownEmail()
+    {
+        var user = User.Create(
+            new UserId(Guid.NewGuid()),
+            "new@example.com",
+            _hasher.Hash(Correct),
+            "New User",
+            RoleName.Regular,
+            isEmailConfirmed: false).Value;
+        _users.Users.Add(user);
+
+        var result = await NewHandler().ExecuteAsync(new LoginCommand(user.Email, Correct, "127.0.0.1"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(Invalid, result.Error.Message);
+        Assert.Equal(_hasher.DummyHash, Assert.Single(_hasher.VerifiedHashes));
+        Assert.Equal(0, _refresh.AddCount);
+    }
+
     private LoginHandler? _handler;
     private LoginHandler Handler => _handler ??= NewHandler();
 

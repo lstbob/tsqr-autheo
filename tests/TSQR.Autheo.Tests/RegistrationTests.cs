@@ -1,95 +1,146 @@
 using TSQR.Autheo.Application.Commands;
+using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 
 namespace TSQR.Autheo.Tests;
 
 public class RegistrationTests
 {
-    [Fact]
-    public async Task Register_AlwaysCreatesRegularUser()
-    {
-        var repo = new FakeUserRepository();
-        var uow = new FakeUnitOfWork();
-        var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
+    private readonly FakeUserRepository _users = new();
+    private readonly FakePasswordResetTokenRepository _tokens = new();
+    private readonly FakeEmailSender _sender = new();
+    private readonly FakeUnitOfWork _uow = new();
 
-        var result = await handler.ExecuteAsync(
-            new RegisterCommand("New@Example.COM", "Correct-Horse-42", " New User "));
+    private RegisterHandler NewHandler() => new(_users, new AccountEmails(_tokens, _sender, _uow));
+
+    [Fact]
+    public async Task Register_CreatesUnconfirmedRegularUserAndSendsLink()
+    {
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("New@Example.COM ", " New User "));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("new@example.com", result.Value.Email);
-        Assert.Equal("New User", result.Value.FullName);
-        Assert.Equal("Regular", result.Value.Role);
-
-        var user = Assert.Single(repo.Users);
+        var user = Assert.Single(_users.Users);
+        Assert.Equal("new@example.com", user.Email);
+        Assert.Equal("New User", user.FullName);
         Assert.Equal(RoleName.Regular, user.Role);
-        Assert.Equal("hashed:Correct-Horse-42", user.PasswordHash);
-        Assert.Equal(1, uow.SaveCount);
+        Assert.False(user.IsEmailConfirmed);
+        Assert.Equal(1, _uow.SaveCount);
+
+        var sent = Assert.Single(_sender.RegistrationLinks);
+        var stored = Assert.Single(_tokens.Tokens);
+        Assert.Equal("new@example.com", sent.Email);
+        Assert.Equal(PasswordResetTokenSecret.Hash(sent.Token), stored.TokenHash);
+        Assert.Equal(user.CreatedAt.AddHours(24), stored.ExpiresAt);
+        Assert.Empty(_sender.Sent);
     }
 
     [Fact]
-    public async Task Register_DuplicateEmail_DoesNotSave()
+    public void Register_StoresHashThatNoPasswordMatches()
     {
-        var repo = new FakeUserRepository();
-        repo.Users.Add(NewUser("taken@example.com"));
-        var uow = new FakeUnitOfWork();
-        var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
+        var user = User.Register(new UserId(Guid.NewGuid()), "new@example.com", "New User").Value;
 
-        var result = await handler.ExecuteAsync(
-            new RegisterCommand("TAKEN@example.com", "Correct-Horse-42", "New User"));
+        var hasher = new Pbkdf2PasswordHasher(1);
 
-        Assert.True(result.IsFailure);
-        Assert.Single(repo.Users);
-        Assert.Equal(0, uow.SaveCount);
-    }
-
-    [Theory]
-    [InlineData("Abcdefgh-12")]
-    [InlineData("")]
-    public async Task Register_RejectsShortPassword(string password)
-    {
-        var repo = new FakeUserRepository();
-        var uow = new FakeUnitOfWork();
-        var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
-
-        var result = await handler.ExecuteAsync(
-            new RegisterCommand("new@example.com", password, "New User"));
-
-        Assert.True(result.IsFailure);
-        Assert.Empty(repo.Users);
-        Assert.Equal(0, uow.SaveCount);
-        if (password.Length > 0)
-            Assert.Equal("Password must be at least 12 characters.", result.Error.Message);
+        Assert.False(hasher.Verify(user.PasswordHash, user.PasswordHash));
+        Assert.False(hasher.Verify("", user.PasswordHash));
     }
 
     [Fact]
-    public async Task Register_AcceptsTwelveCharacterPassword()
+    public async Task Register_ConfirmedEmail_SendsAccountExistsAndChangesNothing()
     {
-        var repo = new FakeUserRepository();
-        var handler = new RegisterHandler(repo, new FakePasswordHasher(), new FakeUnitOfWork());
+        var existing = NewUser("taken@example.com");
+        _users.Users.Add(existing);
 
-        var result = await handler.ExecuteAsync(
-            new RegisterCommand("new@example.com", "Abcdefgh-123", "New User"));
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("TAKEN@example.com", "New User"));
 
         Assert.True(result.IsSuccess);
-        Assert.Single(repo.Users);
+        Assert.Same(existing, Assert.Single(_users.Users));
+        Assert.Equal("taken@example.com", Assert.Single(_sender.AccountExists));
+        Assert.Empty(_sender.RegistrationLinks);
+        Assert.Empty(_tokens.Tokens);
+    }
+
+    [Fact]
+    public async Task Register_PendingRegistration_SendsNewLinkWithoutMoreTime()
+    {
+        var pending = TestUsers.Unconfirmed("new@example.com", TimeSpan.FromHours(23));
+        _users.Users.Add(pending);
+        var oldLink = PasswordResetToken.Create(pending.Id.Value, "old-hash", pending.RegistrationExpiresAt);
+        _tokens.Tokens.Add(oldLink);
+
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("new@example.com", "New User"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Same(pending, Assert.Single(_users.Users));
+        Assert.True(oldLink.IsUsed);
+        Assert.Equal(pending.RegistrationExpiresAt, Assert.Single(_sender.RegistrationLinks).ExpiresAt);
+        Assert.Empty(_sender.AccountExists);
+    }
+
+    [Fact]
+    public async Task Register_ExpiredRegistration_FreesTheAddress()
+    {
+        var expired = TestUsers.Unconfirmed("new@example.com", TimeSpan.FromHours(24));
+        _users.Users.Add(expired);
+
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("new@example.com", "New User"));
+
+        Assert.True(result.IsSuccess);
+        var user = Assert.Single(_users.Users);
+        Assert.NotEqual(expired.Id.Value, user.Id.Value);
+        Assert.Equal("New User", user.FullName);
+        Assert.Single(_sender.RegistrationLinks);
+    }
+
+    [Fact]
+    public async Task Register_LosesRace_GivesTheSameAnswer()
+    {
+        _users.AddLosesRace = true;
+
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("new@example.com", "New User"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(_sender.RegistrationLinks);
     }
 
     [Theory]
-    [InlineData("PASSWORD1234")]
-    [InlineData("password1234")]
-    public async Task Register_RejectsCommonPassword(string password)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Register_DeliveryFailure_GivesTheSameAnswer(bool known)
     {
-        var repo = new FakeUserRepository();
-        var uow = new FakeUnitOfWork();
-        var handler = new RegisterHandler(repo, new FakePasswordHasher(), uow);
+        if (known)
+            _users.Users.Add(NewUser("user@example.com"));
+        _sender.SendException = new InvalidOperationException("SMTP unavailable");
 
-        var result = await handler.ExecuteAsync(
-            new RegisterCommand("new@example.com", password, "New User"));
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand("user@example.com", "New User"));
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("", "New User")]
+    [InlineData("not-an-email", "New User")]
+    [InlineData("new@example.com", " ")]
+    public async Task Register_InvalidInput_IsRejected(string email, string fullName)
+    {
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand(email, fullName));
 
         Assert.True(result.IsFailure);
-        Assert.Equal("This password is too common. Choose a different password.", result.Error.Message);
-        Assert.Empty(repo.Users);
-        Assert.Equal(0, uow.SaveCount);
+        Assert.Empty(_users.Users);
+        Assert.Equal(0, _uow.SaveCount);
+    }
+
+    [Theory]
+    [InlineData("new@example.com")]
+    [InlineData("taken@example.com")]
+    public async Task Register_LongName_IsRejectedForKnownAndUnknownEmail(string email)
+    {
+        _users.Users.Add(NewUser("taken@example.com"));
+
+        var result = await NewHandler().ExecuteAsync(new RegisterCommand(email, new string('x', 301)));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Full name must be at most 300 characters.", result.Error.Message);
     }
 
     private static User NewUser(string email) =>

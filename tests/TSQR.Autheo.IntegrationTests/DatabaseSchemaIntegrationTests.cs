@@ -16,7 +16,7 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
         response.EnsureSuccessStatusCode();
         var version = await fixture.ScalarAsync<string>("SHOW server_version");
         Assert.StartsWith("16.", version);
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var stored = await fixture.ScalarAsync<long>(
             "SELECT COUNT(*) FROM Users WHERE Id = @Id", ("Id", account.Id));
         Assert.Equal(1, stored);

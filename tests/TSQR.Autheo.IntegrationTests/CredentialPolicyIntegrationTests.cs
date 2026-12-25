@@ -40,7 +40,7 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
     public async Task Lockout_AppliesPerAccountAcrossClientAddresses()
     {
         using var setup = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(setup);
+        var account = await fixture.RegisterAccountAsync();
         using var attacker = fixture.CreateClient();
         for (var i = 0; i < 5; i++)
         {
@@ -60,7 +60,7 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
     public async Task ResetPassword_RevokesAllRefreshTokens()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var first = await TestAccounts.LoginAsync(client, account.Email, account.Password);
         await TestAccounts.LoginAsync(client, account.Email, account.Password);
         await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest(account.Email));
@@ -79,7 +79,7 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
     public async Task ChangePassword_RevokesAllRefreshTokens()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var first = await TestAccounts.LoginAsync(client, account.Email, account.Password);
         await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
@@ -96,20 +96,20 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
     }
 
     [Fact]
-    public async Task Register_WithElevenCharacterPassword_Returns400()
+    public async Task First_password_with_eleven_characters_returns_400_and_keeps_the_link()
     {
         using var client = fixture.CreateClient();
         var email = TestAccounts.NewEmail();
+        (await TestAccounts.RegisterRawAsync(client, email)).EnsureSuccessStatusCode();
+        var link = fixture.Factory.EmailSender.RegistrationLinks.Single(s => s.Email == email);
 
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest(email, "Abcdefgh-12", "Short Password"));
+        var response = await TestAccounts.SetPasswordRawAsync(client, link.Token, "Abcdefgh-12");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal("Password must be at least 12 characters.", error!.Message);
-        var rows = await fixture.ScalarAsync<long>(
-            "SELECT COUNT(*) FROM Users WHERE Email = @Email", ("Email", email));
-        Assert.Equal(0, rows);
+        var retry = await TestAccounts.SetPasswordRawAsync(client, link.Token, NewPassword);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
     }
 
     private async Task AssertAllRevokedAsync(Guid userId)

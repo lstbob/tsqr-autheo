@@ -22,7 +22,12 @@ public sealed class ChangeEmailHandler(
 
         var existing = await userRepo.GetByEmailAsync(email, ct);
         if (existing is not null && existing.Id.Value != user.Id.Value)
-            return new ValidationError("Email", "That email address is already in use.");
+        {
+            var isFree = existing.IsRegistrationExpired(DateTime.UtcNow)
+                         && await userRepo.TryDeleteAsync(existing, ct);
+            if (!isFree)
+                return new ValidationError("Email", "That email address is already in use.");
+        }
 
         var changeResult = user.ChangeEmail(email);
         if (changeResult.IsFailure)
