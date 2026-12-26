@@ -18,7 +18,7 @@ namespace TSQR.Autheo.WebApi.Controllers;
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
-    IInteractor<RegisterCommand, Result<RegisteredUser>> register,
+    IInteractor<RegisterCommand, Result> register,
     IInteractor<LoginCommand, Result<AuthTokenResponse>> login,
     IInteractor<RefreshCommand, Result<AuthTokenResponse>> refresh,
     IInteractor<RevokeCommand, Result> revoke,
@@ -36,18 +36,12 @@ public sealed class AuthController(
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimitPolicies.Register)]
-    [ProducesResponseType(typeof(RegisteredUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
     {
-        var result = await register.ExecuteAsync(
-            new RegisterCommand(req.Email, req.Password, req.FullName),
-            ct);
-
-        return result.IsSuccess
-            ? Ok(new RegisteredUserDto(
-                result.Value.Id, result.Value.Email, result.Value.FullName, result.Value.Role))
-            : ToError(result.Error);
+        var result = await register.ExecuteAsync(new RegisterCommand(req.Email, req.FullName), ct);
+        return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 
     [HttpPost("login")]

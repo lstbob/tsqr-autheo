@@ -36,7 +36,7 @@ public sealed class LoginAttemptIntegrationTests(AutheoFixture fixture)
     public async Task A_failed_sign_in_is_stored_in_the_database()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         await TestAccounts.LoginRawAsync(client, account.Email, WrongPassword);
 
@@ -49,7 +49,7 @@ public sealed class LoginAttemptIntegrationTests(AutheoFixture fixture)
     public async Task Lockout_survives_an_autheo_restart()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await FailAsync(fixture.Factory, account.Email, 5);
 
         await using var restarted = new AutheoWebApplicationFactory(fixture.ConnectionString, fixture.SigningKey);
@@ -64,7 +64,7 @@ public sealed class LoginAttemptIntegrationTests(AutheoFixture fixture)
     public async Task Parallel_sign_ins_on_two_instances_admit_exactly_five()
     {
         using var registrar = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(registrar);
+        var account = await fixture.RegisterAccountAsync();
         await using var second = new AutheoWebApplicationFactory(fixture.ConnectionString, fixture.SigningKey);
         var factories = new[] { fixture.Factory, second };
         var clients = Enumerable.Range(0, 200).Select(i => NewClient(factories[i % 2])).ToList();
@@ -90,7 +90,7 @@ public sealed class LoginAttemptIntegrationTests(AutheoFixture fixture)
     public async Task Unknown_and_known_emails_lock_the_same_way()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var unknown = TestAccounts.NewEmail();
         await FailAsync(fixture.Factory, account.Email, 5);
         await FailAsync(fixture.Factory, unknown, 5);
@@ -110,7 +110,7 @@ public sealed class LoginAttemptIntegrationTests(AutheoFixture fixture)
     public async Task A_successful_sign_in_deletes_the_counter_row()
     {
         using var client = fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await FailAsync(fixture.Factory, account.Email, 2);
         var key = account.Email.ToLowerInvariant();
         Assert.Equal(1, await fixture.ScalarAsync<long>(

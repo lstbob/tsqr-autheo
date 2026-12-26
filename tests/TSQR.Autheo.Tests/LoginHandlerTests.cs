@@ -92,6 +92,26 @@ public class LoginHandlerTests
             new InMemoryLoginAttemptTracker(new AccountLockoutOptions(), _time),
             new FakeUnitOfWork());
 
+    [Fact]
+    public async Task Login_UnconfirmedUser_IsRejectedWithTheWorkOfAnUnknownEmail()
+    {
+        var user = User.Create(
+            new UserId(Guid.NewGuid()),
+            "new@example.com",
+            _hasher.Hash(Correct),
+            "New User",
+            RoleName.Regular,
+            isEmailConfirmed: false).Value;
+        _users.Users.Add(user);
+
+        var result = await NewHandler().ExecuteAsync(new LoginCommand(user.Email, Correct, "127.0.0.1"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(Invalid, result.Error.Message);
+        Assert.Equal(_hasher.DummyHash, Assert.Single(_hasher.VerifiedHashes));
+        Assert.Equal(0, _refresh.AddCount);
+    }
+
     private LoginHandler? _handler;
     private LoginHandler Handler => _handler ??= NewHandler();
 
@@ -301,5 +321,86 @@ public class LoginHandlerTests
         }
 
         Assert.Equal(Invalid, unknown.Error.Message);
+    }
+
+    [Fact]
+    public async Task A_successful_sign_in_stores_only_the_sign_in_time_and_ignores_the_row_version()
+    {
+        var user = AddUser(_hasher.Hash(Correct));
+        _users.ReadCopies = true;
+        _users.AfterRead = stored => _users.ChangeFullName(stored.Id, "Changed Elsewhere");
+
+        var result = await LoginAsync(user.Email, Correct);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(_users.RecordLoginCalls);
+        Assert.Equal(user.Id.Value, call.Id.Value);
+        Assert.NotNull(_users.Users.Single().LastLoginAt);
+        Assert.Equal(0, _users.UpdateCount);
+        Assert.Empty(_users.RehashCalls);
+    }
+
+    [Fact]
+    public async Task A_successful_sign_in_keeps_a_change_that_another_request_made_to_the_user()
+    {
+        var user = AddUser(_hasher.Hash(Correct));
+        _users.ReadCopies = true;
+        _users.AfterRead = stored => _users.ChangeFullName(stored.Id, "Changed Elsewhere");
+
+        var result = await LoginAsync(user.Email, Correct);
+
+        Assert.True(result.IsSuccess);
+        var stored = _users.Users.Single();
+        Assert.Equal("Changed Elsewhere", stored.FullName);
+        Assert.NotNull(stored.LastLoginAt);
+        Assert.Equal(0, _users.UpdateCount);
+    }
+
+    [Fact]
+    public async Task A_password_rehash_does_not_overwrite_a_newer_password()
+    {
+        var user = AddUser(FakePasswordHasher.LegacyPrefix + Correct);
+        const string newer = "hashed:Newer-Password-77";
+        _users.ReadCopies = true;
+        _users.AfterRead = stored => stored.ChangePassword(newer);
+
+        var result = await LoginAsync(user.Email, Correct);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(_users.RehashCalls);
+        Assert.Equal(FakePasswordHasher.LegacyPrefix + Correct, call.ExpectedHash);
+        Assert.Equal(newer, user.PasswordHash);
+        Assert.Equal(0, _users.UpdateCount);
+    }
+
+    [Fact]
+    public async Task A_rehash_goes_through_the_compare_and_set_and_stores_the_new_hash()
+    {
+        var legacy = FakePasswordHasher.LegacyPrefix + Correct;
+        var user = AddUser(legacy);
+
+        var result = await LoginAsync(user.Email, Correct);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(_users.RehashCalls);
+        Assert.Equal(legacy, call.ExpectedHash);
+        Assert.Equal(_hasher.Hash(Correct), call.NewHash);
+        Assert.Equal(_hasher.Hash(Correct), user.PasswordHash);
+        Assert.Single(_users.RecordLoginCalls);
+        Assert.Equal(0, _users.UpdateCount);
+    }
+
+    [Fact]
+    public async Task Failed_sign_ins_still_lock_the_account()
+    {
+        var user = AddUser(_hasher.Hash(Correct));
+
+        await FailAsync(user.Email, 5);
+        var result = await LoginAsync(user.Email, Correct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(Locked, result.Error.Message);
+        Assert.Empty(_users.RecordLoginCalls);
+        Assert.Equal(0, _users.UpdateCount);
     }
 }

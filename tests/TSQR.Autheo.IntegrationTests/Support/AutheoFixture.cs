@@ -72,6 +72,17 @@ public sealed class AutheoFixture : IAsyncLifetime
         return client;
     }
 
+    public async Task<TestAccount> RegisterAccountAsync()
+    {
+        using var client = CreateClient();
+        var email = TestAccounts.NewEmail();
+        (await TestAccounts.RegisterRawAsync(client, email)).EnsureSuccessStatusCode();
+        var link = Factory.EmailSender.RegistrationLinks.Single(s => s.Email == email);
+        (await TestAccounts.SetPasswordRawAsync(client, link.Token, TestAccounts.Password)).EnsureSuccessStatusCode();
+        var id = await ScalarAsync<Guid>("SELECT Id FROM Users WHERE Email = @Email", ("Email", email));
+        return new TestAccount(id, email, TestAccounts.Password);
+    }
+
     public HttpClient CreateProjectionClient()
     {
         var client = ProjectionFactory.CreateClient();

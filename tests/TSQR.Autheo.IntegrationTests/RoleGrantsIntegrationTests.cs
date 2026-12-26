@@ -31,7 +31,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
     public async Task Login_TwoCommunities_TokensCarryDifferentPermissions()
     {
         using var client = _factory.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await _fixture.RegisterAccountAsync();
         _factory.IdentityGrants.Set(account.Id, 7, new StubGrant(7, "LocationCoordinator", ["tools.manage"]));
         _factory.IdentityGrants.Set(account.Id, 8, new StubGrant(8, "Regular", ["reservations.self_service"]));
 
@@ -57,7 +57,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
     public async Task Login_IdentityFails_Returns503()
     {
         using var client = _factory.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await _fixture.RegisterAccountAsync();
         _factory.IdentityGrants.Fail = true;
         try
         {
@@ -77,7 +77,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
     public async Task Refresh_IdentityFails_Returns503AndOldRefreshTokenStillWorks()
     {
         using var client = _factory.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await _fixture.RegisterAccountAsync();
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
         _factory.IdentityGrants.Fail = true;
@@ -101,7 +101,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
     public async Task Refresh_AfterPermissionRemovedInIdentity_TokenLacksPermission()
     {
         using var client = _factory.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await _fixture.RegisterAccountAsync();
         _factory.CommunityResolver.CommunityId = 7;
         try
         {
@@ -129,7 +129,7 @@ public sealed class RoleGrantsIntegrationTests : IDisposable
     public async Task SwitchOff_TokenKeepsLegacyPermissions()
     {
         using var client = _fixture.CreateClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await _fixture.RegisterAccountAsync();
 
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 

@@ -14,15 +14,11 @@ public static class TestAccounts
 
     public static string NewEmail() => $"{Guid.NewGuid():N}@integration.test";
 
-    public static async Task<TestAccount> RegisterAsync(HttpClient client, string? email = null)
-    {
-        email ??= NewEmail();
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest(email, Password, "Integration User"));
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<RegisteredUserDto>();
-        return new TestAccount(body!.Id, email, Password);
-    }
+    public static Task<HttpResponseMessage> RegisterRawAsync(HttpClient client, string email) =>
+        client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, "Integration User"));
+
+    public static Task<HttpResponseMessage> SetPasswordRawAsync(HttpClient client, string token, string password) =>
+        client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(token, password));
 
     public static Task<HttpResponseMessage> LoginRawAsync(HttpClient client, string email, string password) =>
         client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));

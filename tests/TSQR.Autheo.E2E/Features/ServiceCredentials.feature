@@ -8,4 +8,4 @@ Feature: Service credentials
       """
       { "audience": "tsqr-autheo" }
       """
-    Then the response JSON does not have "accessToken"
+    Then the answer does not come from the token exchange

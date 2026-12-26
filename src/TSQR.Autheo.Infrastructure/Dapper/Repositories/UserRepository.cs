@@ -20,11 +20,12 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         return row is null ? null : Map(row);
     }
 
-    public async Task AddAsync(User user, CancellationToken cancellationToken = default)
+    public async Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
     {
-        await uow.Connection.ExecuteAsync(
+        var added = await uow.Connection.ExecuteAsync(
             @"INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt)
-              VALUES (@Id, @Email, @PasswordHash, @FullName, @RoleName, @IsActive, @IsEmailConfirmed, @CreatedAt, @UpdatedAt, @LastLoginAt)",
+              VALUES (@Id, @Email, @PasswordHash, @FullName, @RoleName, @IsActive, @IsEmailConfirmed, @CreatedAt, @UpdatedAt, @LastLoginAt)
+              ON CONFLICT (Email) DO NOTHING",
             new
             {
                 Id = user.Id.Value,
@@ -38,6 +39,21 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                 user.UpdatedAt,
                 LastLoginAt = (object?)user.LastLoginAt ?? DBNull.Value,
             });
+
+        return added == 1;
+    }
+
+    public async Task<bool> TryDeleteAsync(User user, CancellationToken cancellationToken = default)
+    {
+        var deleted = await uow.Connection.ExecuteAsync(
+            @"WITH target AS (
+                  SELECT Id FROM Users WHERE Id = @Id AND xmin::text::bigint = @RowVersion FOR UPDATE),
+              links AS (
+                  DELETE FROM PasswordResetTokens WHERE UserId IN (SELECT Id FROM target))
+              DELETE FROM Users WHERE Id IN (SELECT Id FROM target)",
+            new { Id = user.Id.Value, user.RowVersion });
+
+        return deleted == 1;
     }
 
     public async Task UpdateAsync(User user, CancellationToken cancellationToken = default)
@@ -73,6 +89,22 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
             throw new ConcurrencyConflictException("Users");
 
         user.SetRowVersion(newRowVersion.Value);
+    }
+
+    public async Task RecordLoginAsync(UserId id, DateTime at, CancellationToken cancellationToken = default)
+    {
+        await uow.Connection.ExecuteAsync(
+            "UPDATE Users SET LastLoginAt = GREATEST(COALESCE(LastLoginAt, @At), @At) WHERE Id = @Id",
+            new { Id = id.Value, At = at });
+    }
+
+    public async Task<bool> TryRehashPasswordAsync(
+        UserId id, string expectedHash, string newHash, DateTime at, CancellationToken cancellationToken = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            "UPDATE Users SET PasswordHash = @NewHash, UpdatedAt = @At WHERE Id = @Id AND PasswordHash = @ExpectedHash",
+            new { Id = id.Value, ExpectedHash = expectedHash, NewHash = newHash, At = at });
+        return affected == 1;
     }
 
     private static User Map(UserRow r) => User.Rehydrate(

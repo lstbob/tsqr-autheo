@@ -33,8 +33,9 @@ public sealed class LoginHandler(
             return new ValidationError("Credentials", "Too many failed sign-in attempts. Try again later.");
 
         var user = await userRepo.GetByEmailAsync(email, ct);
-        var verified = hasher.Verify(cmd.Password, user?.PasswordHash ?? hasher.DummyHash);
-        if (user is null || !user.IsActive || !verified)
+        var passwordHash = user is { IsEmailConfirmed: true } ? user.PasswordHash : hasher.DummyHash;
+        var verified = hasher.Verify(cmd.Password, passwordHash);
+        if (user is null || !user.IsActive || !user.IsEmailConfirmed || !verified)
             return new ValidationError("Credentials", "Invalid email or password.");
 
         attempts.Reset(email);
@@ -43,15 +44,11 @@ public sealed class LoginHandler(
         if (grants.IsFailure)
             return grants.Error;
 
+        var now = DateTime.UtcNow;
         if (hasher.NeedsRehash(user.PasswordHash))
-        {
-            var rehash = user.ChangePassword(hasher.Hash(cmd.Password));
-            if (rehash.IsFailure)
-                return rehash.Error;
-        }
+            await userRepo.TryRehashPasswordAsync(user.Id, user.PasswordHash, hasher.Hash(cmd.Password), now, ct);
 
-        user.RecordLogin(DateTime.UtcNow);
-        await userRepo.UpdateAsync(user, ct);
+        await userRepo.RecordLoginAsync(user.Id, now, ct);
 
         var (accessToken, expiresAt, plainRefresh) =
             jwt.IssueAccessToken(user, communityId, grants.Value, cmd.ClientIp);

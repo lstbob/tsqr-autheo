@@ -25,11 +25,8 @@ public sealed class AuthSteps(ScenarioState state)
     }
 
     [Given("the new user is registered")]
-    public async Task GivenTheNewUserIsRegistered()
-    {
-        await RegisterNewUser();
-        Assert.Equal(200, StatusCode);
-    }
+    public Task GivenTheNewUserIsRegistered() =>
+        Registration.Complete(state.Api, state.Email!, state.Password!, state.FullName!);
 
     [Given("I hold a refresh token of the admin")]
     public async Task GivenIHoldARefreshTokenOfTheAdmin()
@@ -42,8 +39,7 @@ public sealed class AuthSteps(ScenarioState state)
     public async Task GivenANewlyRegisteredUserWhoIsSignedIn()
     {
         GivenANewUserWithAUniqueEmail();
-        await RegisterNewUser();
-        Assert.Equal(200, StatusCode);
+        await GivenTheNewUserIsRegistered();
         await SignIn(state.Email!, state.Password!);
         Assert.Equal(200, StatusCode);
     }
@@ -92,6 +88,43 @@ public sealed class AuthSteps(ScenarioState state)
     [When("I sign in as the admin")]
     public Task WhenISignInAsTheAdmin() => SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword);
 
+    [When("I sign in as the admin four times at the same time")]
+    public async Task WhenISignInAsTheAdminFourTimesAtTheSameTime()
+    {
+        var body = JsonSerializer.Serialize(new { email = E2EConfig.AdminEmail, password = E2EConfig.AdminPassword });
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await state.Api.PostAsync(LoginPath.TrimStart('/'), content);
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        }));
+        state.Statuses.Clear();
+        state.Statuses.AddRange(statuses.Select(r => r.Item1));
+        state.ParallelBodies.Clear();
+        state.ParallelBodies.AddRange(statuses.Select(r => r.Item2));
+    }
+
+    [Then("every response status is {int}")]
+    public void ThenEveryResponseStatusIs(int status)
+    {
+        Assert.Equal(4, state.Statuses.Count);
+        Assert.All(state.Statuses, s => Assert.Equal(status, s));
+        if (status != 200)
+        {
+            return;
+        }
+
+        var refreshTokens = state.ParallelBodies.Select(body =>
+        {
+            using var json = JsonDocument.Parse(body);
+            Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("accessToken").GetString()));
+            var refresh = json.RootElement.GetProperty("refreshToken").GetString();
+            Assert.False(string.IsNullOrEmpty(refresh));
+            return refresh;
+        }).ToList();
+        Assert.Equal(refreshTokens.Count, refreshTokens.Distinct().Count());
+    }
+
     [When("I sign in as the admin with a wrong password")]
     public Task WhenISignInAsTheAdminWithAWrongPassword() =>
         SignIn(E2EConfig.AdminEmail, E2EConfig.AdminPassword + "-wrong");
@@ -116,9 +149,41 @@ public sealed class AuthSteps(ScenarioState state)
     public Task WhenIRequestAPasswordResetForTheAdmin() =>
         PostJson(ForgotPasswordPath, new { email = E2EConfig.AdminEmail });
 
+    [When("I request a password reset for the new user")]
+    public Task WhenIRequestAPasswordResetForTheNewUser() =>
+        PostJson(ForgotPasswordPath, new { email = state.Email });
+
+    [When("I open the password link in the email")]
+    public async Task WhenIOpenThePasswordLinkInTheEmail() =>
+        state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, Registration.LinkSubject);
+
+    [When("I open the reset link in the email")]
+    public async Task WhenIOpenTheResetLinkInTheEmail() =>
+        state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, "Reset your TownsSquare password");
+
+    [Then("the user gets the email {string}")]
+    public Task ThenTheUserGetsTheEmail(string subject) => Mailbox.WaitForText(state.Email!, subject);
+
+    [When("I set the new password {string} with the link")]
+    public async Task WhenISetTheNewPasswordWithTheLink(string newPassword)
+    {
+        await PostJson(ResetPasswordPath, new { token = state.ResetToken, newPassword });
+        if (StatusCode == 200)
+        {
+            state.Password = newPassword;
+        }
+    }
+
     [Then("the response JSON does not have {string}")]
     public void ThenTheResponseJsonDoesNotHave(string jsonPath) =>
         Assert.False(TryResolve(jsonPath, out _), $"The response JSON has a value at \"{jsonPath}\".");
+
+    [Then("the answer does not come from the token exchange")]
+    public void ThenTheAnswerDoesNotComeFromTheTokenExchange()
+    {
+        Assert.True(StatusCode is 404 or 502, $"Status was {StatusCode}.");
+        Assert.NotEqual("application/json", state.Response!.Content.Headers.ContentType?.MediaType);
+    }
 
     [Then("the access token is signed with {string}")]
     public void ThenTheAccessTokenIsSignedWith(string algorithm)
@@ -199,7 +264,7 @@ public sealed class AuthSteps(ScenarioState state)
     private int StatusCode => (int)(state.Response ?? throw new InvalidOperationException("No request was sent.")).StatusCode;
 
     private Task RegisterNewUser() =>
-        PostJson(RegisterPath, new { email = state.Email, password = state.Password, fullName = state.FullName });
+        PostJson(RegisterPath, new { email = state.Email, fullName = state.FullName });
 
     private async Task SignIn(string email, string password)
     {

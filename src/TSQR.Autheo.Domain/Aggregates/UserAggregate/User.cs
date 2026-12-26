@@ -6,6 +6,10 @@ namespace TSQR.Autheo.Domain;
 
 public sealed class User : Entity<UserId>, IAggregateRoot
 {
+    private const int MaxFullNameLength = 300;
+    private const string UnusablePasswordHash = "!";
+    private static readonly TimeSpan RegistrationLifetime = TimeSpan.FromHours(24);
+
     public string Email { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
     public string FullName { get; private set; } = string.Empty;
@@ -16,7 +20,22 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public DateTime UpdatedAt { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
 
+    public DateTime RegistrationExpiresAt => CreatedAt.Add(RegistrationLifetime);
+
     private User(UserId id) : base(id) { }
+
+    /// <summary>
+    /// Creates an unconfirmed Regular user without a usable password. The user
+    /// sets the first password with the link in the registration email.
+    /// </summary>
+    public static Result<User> Register(UserId id, string email, string fullName) =>
+        Create(
+            id,
+            (email ?? "").Trim().ToLowerInvariant(),
+            UnusablePasswordHash,
+            (fullName ?? "").Trim(),
+            RoleName.Regular,
+            isEmailConfirmed: false);
 
     public static Result<User> Create(
         UserId id,
@@ -37,6 +56,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             return new ValidationError("PasswordHash", "Password hash must be provided.");
         if (string.IsNullOrWhiteSpace(fullName))
             return new ValidationError("FullName", "Full name must be provided.");
+        if (fullName.Length > MaxFullNameLength)
+            return new ValidationError("FullName", $"Full name must be at most {MaxFullNameLength} characters.");
         if (!Enum.IsDefined(role))
             return new ValidationError("Role", "Unknown role.");
 
@@ -89,6 +110,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         return user;
     }
 
+    public bool IsRegistrationExpired(DateTime now) => !IsEmailConfirmed && RegistrationExpiresAt <= now;
+
     public void RecordLogin(DateTime at) => LastLoginAt = at;
 
     public Result ChangePassword(string newHash)
@@ -98,6 +121,20 @@ public sealed class User : Entity<UserId>, IAggregateRoot
 
         PasswordHash = newHash;
         UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Sets the password from a link that was sent to the email address. The
+    /// use of the link also confirms the address.
+    /// </summary>
+    public Result SetPasswordFromEmailLink(string newHash)
+    {
+        var changed = ChangePassword(newHash);
+        if (changed.IsFailure)
+            return changed;
+
+        ConfirmEmail();
         return Result.Success();
     }
 

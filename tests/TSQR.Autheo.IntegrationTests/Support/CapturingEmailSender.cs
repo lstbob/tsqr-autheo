@@ -7,7 +7,12 @@ public sealed class CapturingEmailSender : IEmailSender
 {
     private readonly ConcurrentQueue<SentReset> _sent = new();
 
+    private readonly ConcurrentQueue<SentReset> _registrationLinks = new();
+    private readonly ConcurrentQueue<string> _accountExists = new();
+
     public IReadOnlyCollection<SentReset> Sent => _sent.ToArray();
+    public IReadOnlyCollection<SentReset> RegistrationLinks => _registrationLinks.ToArray();
+    public IReadOnlyCollection<string> AccountExists => _accountExists.ToArray();
 
     public Task SendPasswordResetAsync(
         string email,
@@ -16,6 +21,22 @@ public sealed class CapturingEmailSender : IEmailSender
         CancellationToken ct = default)
     {
         _sent.Enqueue(new SentReset(email, token, expiresAt));
+        return Task.CompletedTask;
+    }
+
+    public Task SendRegistrationLinkAsync(
+        string email,
+        string token,
+        DateTime expiresAt,
+        CancellationToken ct = default)
+    {
+        _registrationLinks.Enqueue(new SentReset(email, token, expiresAt));
+        return Task.CompletedTask;
+    }
+
+    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
+    {
+        _accountExists.Enqueue(email);
         return Task.CompletedTask;
     }
 

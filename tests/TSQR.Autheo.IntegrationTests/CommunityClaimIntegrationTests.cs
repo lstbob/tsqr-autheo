@@ -25,7 +25,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task Login_after_join_has_community_id_without_tool_lib()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await HandleAsync(Factory, Joined(account.Id, 7, At(9)));
 
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
@@ -37,7 +37,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task Refresh_after_join_has_community_id()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await HandleAsync(Factory, Joined(account.Id, 7, At(9)));
         var first = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
@@ -50,7 +50,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task Token_after_leave_has_no_community_id()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await HandleAsync(Factory, Joined(account.Id, 7, At(9)));
         var first = await TestAccounts.LoginAsync(client, account.Email, account.Password);
         Assert.Equal("7", CommunityClaim(first.AccessToken));
@@ -67,7 +67,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task User_without_membership_has_no_community_id()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
 
         var tokens = await TestAccounts.LoginAsync(client, account.Email, account.Password);
 
@@ -78,7 +78,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task A_redelivered_leave_event_does_not_undo_a_later_re_join()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         var leave = Left(account.Id, 7, At(9));
         await HandleAsync(Factory, leave);
         await HandleAsync(Factory, Joined(account.Id, 7, At(11)));
@@ -93,7 +93,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task An_older_join_that_arrives_after_a_newer_leave_is_ignored_at_login()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await HandleAsync(Factory, Left(account.Id, 7, At(10)));
         await HandleAsync(Factory, Joined(account.Id, 7, At(9)));
 
@@ -106,7 +106,7 @@ public sealed class CommunityClaimIntegrationTests(AutheoFixture fixture)
     public async Task The_most_recently_joined_active_community_is_used_at_login()
     {
         using var client = fixture.CreateProjectionClient();
-        var account = await TestAccounts.RegisterAsync(client);
+        var account = await fixture.RegisterAccountAsync();
         await HandleAsync(Factory, Joined(account.Id, 3, At(9)));
         await HandleAsync(Factory, Joined(account.Id, 5, At(10)));
 

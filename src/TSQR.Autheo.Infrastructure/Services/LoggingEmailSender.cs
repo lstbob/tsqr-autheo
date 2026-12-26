@@ -16,24 +16,44 @@ public sealed class LoggingEmailSender(
         string email,
         string token,
         DateTime expiresAt,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        LogLink("Password reset", token, expiresAt);
+
+    public Task SendRegistrationLinkAsync(
+        string email,
+        string token,
+        DateTime expiresAt,
+        CancellationToken ct = default) =>
+        LogLink("Registration", token, expiresAt);
+
+    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
     {
         if (!options.LogResetToken)
-        {
-            logger.LogError(
-                "Email delivery is not configured. Set Email:SmtpHost or enable " +
-                "Email:LogResetToken for local development.");
-            return Task.CompletedTask;
-        }
-
-        logger.LogWarning(
-            "Password reset for {Email}. Expires at {ExpiresAt:O}. Reset URL: {ResetUrl}",
-            email,
-            expiresAt,
-            BuildResetUrl(token));
+            LogNotConfigured();
+        else
+            logger.LogWarning("Registration requested for an address that has an account.");
 
         return Task.CompletedTask;
     }
+
+    private Task LogLink(string kind, string token, DateTime expiresAt)
+    {
+        if (!options.LogResetToken)
+            LogNotConfigured();
+        else
+            logger.LogWarning(
+                "{Kind} requested. Expires at {ExpiresAt:O}. URL: {ResetUrl}",
+                kind,
+                expiresAt,
+                BuildResetUrl(token));
+
+        return Task.CompletedTask;
+    }
+
+    private void LogNotConfigured() =>
+        logger.LogError(
+            "Email delivery is not configured. Set Email:SmtpHost or enable " +
+            "Email:LogResetToken for local development.");
 
     private string BuildResetUrl(string token)
     {

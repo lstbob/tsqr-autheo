@@ -23,4 +23,10 @@ public sealed class ScenarioState
     public string? RefreshToken { get; set; }
 
     public string? PreviousRefreshToken { get; set; }
+
+    public string? ResetToken { get; set; }
+
+    public List<int> Statuses { get; } = [];
+
+    public List<string> ParallelBodies { get; } = [];
 }

@@ -37,7 +37,7 @@ public sealed class ResetPasswordHandler(
         if (user is null)
             return new NotFoundError("User", "User not found.");
 
-        var changeResult = user.ChangePassword(passwordHasher.Hash(command.NewPassword));
+        var changeResult = user.SetPasswordFromEmailLink(passwordHasher.Hash(command.NewPassword));
         if (changeResult.IsFailure)
             return changeResult.Error;
 
