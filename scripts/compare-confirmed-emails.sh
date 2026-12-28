@@ -3,6 +3,8 @@
 # Prints the id of each user whose email is missing or different (never the email).
 # Exits 1 if any id was printed. Reads both databases; writes only temporary tables.
 # Requires AUTHEO_DATABASE_URL and IDENTITY_DATABASE_URL (libpq connection URIs).
+# To keep passwords out of the process list, leave them out of the URIs and set
+# AUTHEO_DATABASE_PASSWORD and IDENTITY_DATABASE_PASSWORD (or use ~/.pgpass).
 set -euo pipefail
 
 : "${AUTHEO_DATABASE_URL:?AUTHEO_DATABASE_URL is required}"
@@ -11,11 +13,11 @@ set -euo pipefail
 profiles="$(mktemp)"
 trap 'rm -f "$profiles"' EXIT
 
-psql "$IDENTITY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "\copy (
+PGPASSWORD="${IDENTITY_DATABASE_PASSWORD:-${PGPASSWORD:-}}" psql "$IDENTITY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "\copy (
   SELECT Id, lower(btrim(Email)) FROM user_profiles
 ) TO '$profiles' WITH (FORMAT csv)"
 
-psql "$AUTHEO_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -t -A <<SQL | {
+PGPASSWORD="${AUTHEO_DATABASE_PASSWORD:-${PGPASSWORD:-}}" psql "$AUTHEO_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -t -A <<SQL | {
 BEGIN;
 CREATE TEMP TABLE identity_profiles (id UUID PRIMARY KEY, email TEXT) ON COMMIT DROP;
 \copy identity_profiles FROM '$profiles' WITH (FORMAT csv)

@@ -224,7 +224,8 @@ For the existing users, start autheo once with `AccountConfirmedBackfill__Enable
 (batch size `AccountConfirmedBackfill__BatchSize`, default 500). It queues one
 event for each confirmed user, logs the count and can run again without harm.
 Then run `scripts/compare-confirmed-emails.sh` with `AUTHEO_DATABASE_URL` and
-`IDENTITY_DATABASE_URL`. It prints the id of each confirmed user whose email in
+`IDENTITY_DATABASE_URL`, with the passwords in `AUTHEO_DATABASE_PASSWORD` and
+`IDENTITY_DATABASE_PASSWORD` rather than in the URLs. It prints the id of each confirmed user whose email in
 identity's `user_profiles` is missing or different, and exits 1. The next step
 starts only when it exits 0.
 
