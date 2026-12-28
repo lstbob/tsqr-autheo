@@ -8,6 +8,7 @@ namespace TSQR.Autheo.Application.Commands;
 
 public sealed class ChangeEmailHandler(
     IUserRepository userRepo,
+    IPasswordResetTokenRepository resetTokens,
     IUnitOfWork uow) : IInteractor<ChangeEmailCommand, Result>
 {
     public async Task<Result> ExecuteAsync(ChangeEmailCommand cmd, CancellationToken ct = default)
@@ -29,9 +30,13 @@ public sealed class ChangeEmailHandler(
                 return new ValidationError("Email", "That email address is already in use.");
         }
 
+        var emailChanges = user.Email != email;
         var changeResult = user.ChangeEmail(email);
         if (changeResult.IsFailure)
             return changeResult.Error;
+
+        if (emailChanges)
+            await resetTokens.RevokeAllForUserAsync(user.Id.Value, ct);
 
         await userRepo.UpdateAsync(user, ct);
         await uow.SaveChangesAsync(ct);

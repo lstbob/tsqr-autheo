@@ -49,7 +49,7 @@ public class UserProfileEventsTests
         return user;
     }
 
-    private UserEmailChangedHandler EmailHandler() => new(_users, _bus, _time, _emailLog);
+    private UserEmailChangedHandler EmailHandler() => new(_users, new FakePasswordResetTokenRepository(), _bus, _time, _emailLog);
 
     private UserNameChangedHandler NameHandler() => new(_users, _nameLog);
 
