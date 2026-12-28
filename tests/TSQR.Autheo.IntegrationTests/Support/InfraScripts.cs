@@ -4,7 +4,8 @@ public static class InfraScripts
 {
     public const string MigrationsFolder = "tsqr_autheo";
 
-    public static IReadOnlyList<string> FindInfraScripts() => InitScriptLocator.FindScripts();
+    public static IReadOnlyList<string> FindInfraScripts() =>
+        InitScriptLocator.FindScripts(ResolveInfraDirectory());
 
     public static IReadOnlyList<string> FindMigrationScripts()
     {
@@ -16,18 +17,24 @@ public static class InfraScripts
 
     public static IReadOnlyList<string> FindAll() => [.. FindInfraScripts(), .. FindMigrationScripts()];
 
-    public static string ResolveMigrationsDirectory()
+    public static string ResolveInfraDirectory()
     {
-        var candidates = new List<string>();
         var fromEnvironment = Environment.GetEnvironmentVariable(InitScriptLocator.DirectoryVariable);
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
-            candidates.Add(Path.GetFullPath(Path.Combine(fromEnvironment, "..", "migrations", MigrationsFolder)));
-        candidates.Add(Path.GetFullPath(Path.Combine(
-            InitScriptLocator.FindRepositoryRoot(), "..", "tsqr-deploy", "migrations", MigrationsFolder)));
+            return Path.GetFullPath(fromEnvironment);
 
-        var found = candidates.FirstOrDefault(Directory.Exists);
-        return found ?? throw new DirectoryNotFoundException(
-            "The autheo migrations folder was not found. Looked in: " + string.Join(", ", candidates) +
-            $". Set {InitScriptLocator.DirectoryVariable} to the infra folder of a tsqr-deploy checkout.");
+        return Path.GetFullPath(Path.Combine(
+            InitScriptLocator.FindRepositoryRoot(), "..", "tsqr-deploy", "infra"));
+    }
+
+    public static string ResolveMigrationsDirectory()
+    {
+        var directory = Path.GetFullPath(Path.Combine(
+            ResolveInfraDirectory(), "..", "migrations", MigrationsFolder));
+        if (!Directory.Exists(directory))
+            throw new DirectoryNotFoundException(
+                $"The autheo migrations folder '{directory}' does not exist. " +
+                $"Set {InitScriptLocator.DirectoryVariable} to the infra folder of a tsqr-deploy checkout.");
+        return directory;
     }
 }

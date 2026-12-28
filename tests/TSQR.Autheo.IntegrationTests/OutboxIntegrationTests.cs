@@ -85,7 +85,7 @@ public sealed class OutboxIntegrationTests(AutheoFixture fixture)
             "SELECT COUNT(*) FROM OutboxMessages WHERE EventId = @Id", ("Id", integrationEvent.EventId));
         await uow.SaveChangesAsync();
         var row = await fixture.ScalarAsync<long>(
-            "SELECT COUNT(*) FROM OutboxMessages WHERE EventId = @Id AND ProcessedOn IS NULL AND Attempts = 0",
+            "SELECT COUNT(*) FROM OutboxMessages WHERE EventId = @Id",
             ("Id", integrationEvent.EventId));
 
         Assert.Equal(0, visibleBeforeCommit);

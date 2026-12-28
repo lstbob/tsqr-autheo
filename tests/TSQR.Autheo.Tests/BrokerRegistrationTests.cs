@@ -73,7 +73,7 @@ public class BrokerRegistrationTests
         Assert.Contains(registrations.Descriptors, FromBroker);
         Assert.Equal(1, HandlersOf<MemberJoinedCommunity>(registrations));
         Assert.Equal(1, HandlersOf<MemberLeftCommunity>(registrations));
-        Assert.Contains(registrations.Descriptors, d =>
+        Assert.Single(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService) && d.ImplementationFactory is not null);
         Assert.DoesNotContain(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService)
@@ -112,7 +112,7 @@ public class BrokerRegistrationTests
         Assert.Contains(registrations.Descriptors, IsOutboxPublisher);
         Assert.Contains(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService)
-            && (d.ImplementationType == typeof(OutboxPublisherService) || d.ImplementationFactory is not null));
+            && d.ImplementationType == typeof(OutboxPublisherService));
     }
 
     [Theory]

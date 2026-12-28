@@ -176,7 +176,15 @@ public sealed class BrokerDownIntegrationTests(AutheoFixture fixture)
         }
 
         Assert.NotNull(received);
-        Assert.True(await ScalarAsync<bool>(
-            connectionString, "SELECT ProcessedOn IS NOT NULL FROM OutboxMessages WHERE EventId = @Id", pending.EventId));
+        var processed = false;
+        for (var i = 0; i < 240 && !processed; i++)
+        {
+            processed = await ScalarAsync<bool>(
+                connectionString, "SELECT ProcessedOn IS NOT NULL FROM OutboxMessages WHERE EventId = @Id", pending.EventId);
+            if (!processed)
+                await Task.Delay(250);
+        }
+
+        Assert.True(processed);
     }
 }
