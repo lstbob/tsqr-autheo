@@ -27,7 +27,7 @@ public sealed class UserProfileEventsIntegrationTests(AutheoFixture fixture)
 
         using var client = fixture.CreateProjectionClient();
         Assert.Equal(HttpStatusCode.OK, (await TestAccounts.LoginRawAsync(client, newEmail, TestAccounts.Password)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await TestAccounts.LoginRawAsync(client, account.Email, TestAccounts.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestAccounts.LoginRawAsync(client, account.Email, TestAccounts.Password)).StatusCode);
     }
 
     [Fact]

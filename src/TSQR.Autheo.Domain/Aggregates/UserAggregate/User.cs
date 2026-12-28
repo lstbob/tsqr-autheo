@@ -19,6 +19,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
+    public int EmailVersion { get; private set; }
+    public int NameVersion { get; private set; }
 
     public DateTime RegistrationExpiresAt => CreatedAt.Add(RegistrationLifetime);
 
@@ -92,7 +94,9 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         DateTime createdAt,
         DateTime updatedAt,
         DateTime? lastLoginAt,
-        long rowVersion = 0)
+        long rowVersion = 0,
+        int emailVersion = 0,
+        int nameVersion = 0)
     {
         var user = new User(id)
         {
@@ -105,6 +109,8 @@ public sealed class User : Entity<UserId>, IAggregateRoot
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             LastLoginAt = lastLoginAt,
+            EmailVersion = emailVersion,
+            NameVersion = nameVersion,
         };
         user.SetRowVersion(rowVersion);
         return user;
@@ -159,5 +165,45 @@ public sealed class User : Entity<UserId>, IAggregateRoot
         Email = normalized;
         ConfirmEmail();
         return Result.Success();
+    }
+
+    public static string NormalizeEmail(string? email) => (email ?? "").Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Applies the email that identity owns. The email confirmation stays as
+    /// it is: only the password link confirms an account in this service.
+    /// </summary>
+    public Result<bool> ApplyEmailFromIdentity(string newEmail, int emailVersion)
+    {
+        if (emailVersion <= EmailVersion)
+            return false;
+
+        var normalized = NormalizeEmail(newEmail);
+        if (normalized.Length == 0)
+            return new ValidationError("NewEmail", "Email must be provided.");
+        if (normalized.Length > 200 || !MailAddress.TryCreate(normalized, out _))
+            return new ValidationError("NewEmail", "A valid email address is required.");
+
+        Email = normalized;
+        EmailVersion = emailVersion;
+        UpdatedAt = DateTime.UtcNow;
+        return true;
+    }
+
+    public Result<bool> ApplyNameFromIdentity(string fullName, int nameVersion)
+    {
+        if (nameVersion <= NameVersion)
+            return false;
+
+        var trimmed = (fullName ?? "").Trim();
+        if (trimmed.Length == 0)
+            return new ValidationError("FullName", "Full name must be provided.");
+        if (trimmed.Length > MaxFullNameLength)
+            return new ValidationError("FullName", $"Full name must be at most {MaxFullNameLength} characters.");
+
+        FullName = trimmed;
+        NameVersion = nameVersion;
+        UpdatedAt = DateTime.UtcNow;
+        return true;
     }
 }
