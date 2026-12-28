@@ -62,14 +62,14 @@ internal sealed class FakeUserRepository : IUserRepository
         Users[index] = User.Rehydrate(
             stored.Id, stored.Email, stored.PasswordHash, fullName, stored.Role,
             stored.IsActive, stored.IsEmailConfirmed, stored.CreatedAt, stored.UpdatedAt,
-            stored.LastLoginAt, stored.RowVersion);
+            stored.LastLoginAt, stored.RowVersion, stored.EmailVersion, stored.NameVersion);
     }
 
     private static User Copy(User user) =>
         User.Rehydrate(
             user.Id, user.Email, user.PasswordHash, user.FullName, user.Role,
             user.IsActive, user.IsEmailConfirmed, user.CreatedAt, user.UpdatedAt,
-            user.LastLoginAt, user.RowVersion);
+            user.LastLoginAt, user.RowVersion, user.EmailVersion, user.NameVersion);
 
     public Task RecordLoginAsync(
         UserId id,
@@ -106,7 +106,7 @@ internal sealed class FakeUserRepository : IUserRepository
             ? User.Rehydrate(
                 stored.Id, stored.Email, stored.PasswordHash, stored.FullName, stored.Role,
                 stored.IsActive, stored.IsEmailConfirmed, stored.CreatedAt, stored.UpdatedAt,
-                stored.LastLoginAt, stored.RowVersion)
+                stored.LastLoginAt, stored.RowVersion, stored.EmailVersion, stored.NameVersion)
             : stored;
         AfterRead?.Invoke(stored);
         return result;
@@ -558,4 +558,28 @@ internal sealed class FakeConfirmedAccountReader(IEnumerable<ConfirmedAccount> a
             .ToList();
         return Task.FromResult(page);
     }
+}
+
+internal sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+{
+    public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        Microsoft.Extensions.Logging.LogLevel logLevel,
+        Microsoft.Extensions.Logging.EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+        var text = formatter(state, exception);
+        if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
+            text += " " + string.Join(" ", pairs.Select(p => $"{p.Key}={p.Value}"));
+        Entries.Add((logLevel, text));
+    }
+
+    public string All => string.Join("\n", Entries.Select(e => e.Message));
 }
