@@ -205,6 +205,12 @@ and the projection change in one transaction. The broker must bind
 When the broker is down, autheo starts and signs users in, and the consumer start
 repeats in the background with a growing delay (1 s up to 30 s).
 
+Integration events that a command publishes are written to `OutboxMessages` in
+the transaction of that command. The outbox publisher sends them to the exchange
+`tsqr.integration-events`, polls every 5 s and stores the error and the attempt
+count of a message that fails. It runs only when `RabbitMq:Host` is set; the
+table is created by `tsqr-deploy/migrations/tsqr_autheo`.
+
 A subject with no active membership gets a token without `community_id`;
 tenant-scoped services must reject such tokens with `403` rather than falling
 back to a default community. When a subject has several active memberships, the
