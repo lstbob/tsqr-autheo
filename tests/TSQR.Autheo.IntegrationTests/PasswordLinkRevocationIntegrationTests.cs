@@ -9,7 +9,7 @@ namespace TSQR.Autheo.IntegrationTests;
 [Collection(AutheoCollection.Name)]
 public sealed class PasswordLinkRevocationIntegrationTests(AutheoFixture fixture)
 {
-    private const string NewPassword = "Brand-New-Passw0rd";
+    private const string NewPassword = "dummy-New-Passw0rd-42";
 
     private async Task<string> RequestLinkAsync(HttpClient client, TestAccount account)
     {
