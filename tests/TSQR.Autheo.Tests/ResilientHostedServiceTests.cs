@@ -54,7 +54,7 @@ public class ResilientHostedServiceTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class FlakyHostedService(int failures) : IHostedService
+    private sealed class FlakyHostedService(int failures, bool stopThrows = false) : IHostedService
     {
         public int StartCalls { get; private set; }
         public int StopCalls { get; private set; }
@@ -70,6 +70,8 @@ public class ResilientHostedServiceTests
         public Task StopAsync(CancellationToken cancellationToken)
         {
             StopCalls++;
+            if (stopThrows)
+                throw new InvalidOperationException("The half-started consumer cannot be released.");
             return Task.CompletedTask;
         }
     }
@@ -93,6 +95,24 @@ public class ResilientHostedServiceTests
             [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)],
             time.Delays);
         Assert.Equal(4, inner.StartCalls);
+        Assert.Equal(3, inner.StopCalls);
+    }
+
+    [Fact]
+    public async Task A_failing_release_of_a_half_started_consumer_does_not_end_the_retries()
+    {
+        var inner = new FlakyHostedService(failures: 2, stopThrows: true);
+        var time = new RecordingTimeProvider();
+        var service = Create(inner, time);
+
+        await service.StartAsync(CancellationToken.None);
+        await time.FireNextAsync();
+        await time.FireNextAsync();
+        await service.ExecuteTask!;
+
+        Assert.True(service.ExecuteTask!.IsCompletedSuccessfully);
+        Assert.Equal(3, inner.StartCalls);
+        Assert.Equal(2, inner.StopCalls);
     }
 
     [Fact]
