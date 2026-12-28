@@ -18,6 +18,8 @@ public static class DependencyInjection
         services.AddOptions<AccountLockoutOptions>().ValidateOnStart();
         services.AddSingleton<IValidateOptions<AccountLockoutOptions>, AccountLockoutOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<AccountLockoutOptions>>().Value);
+        services.AddOptions<AccountConfirmedBackfillOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AccountConfirmedBackfillOptions>, AccountConfirmedBackfillOptionsValidator>();
         services.AddSingleton<ILoginAttemptTracker, InMemoryLoginAttemptTracker>();
         // JwtOptions is bound from configuration (IOptions<JwtOptions>) in the
         // WebApi Program.cs — registering it here would override the configured
@@ -36,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<MeQuery, Result<UserInfo>>, MeHandler>();
         services.AddScoped<IInteractor<ForgotPasswordCommand, Result>, ForgotPasswordHandler>();
         services.AddScoped<IInteractor<ResetPasswordCommand, Result>, ResetPasswordHandler>();
+        services.AddScoped<IInteractor<PublishAccountConfirmedForExistingUsersCommand, Result<int>>, PublishAccountConfirmedForExistingUsersHandler>();
         return services;
     }
 }
