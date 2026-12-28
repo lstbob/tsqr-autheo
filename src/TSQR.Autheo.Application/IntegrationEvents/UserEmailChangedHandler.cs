@@ -6,6 +6,7 @@ namespace TSQR.Autheo.Application.IntegrationEvents;
 
 public sealed class UserEmailChangedHandler(
     IUserRepository users,
+    IPasswordResetTokenRepository resetTokens,
     ICrossDomainEventBus bus,
     TimeProvider timeProvider,
     ILogger<UserEmailChangedHandler> logger) : IIntegrationEventHandler<UserEmailChanged>
@@ -78,9 +79,21 @@ public sealed class UserEmailChangedHandler(
             }
         }
 
+        var previousEmail = user.Email;
         var applied = user.ApplyEmailFromIdentity(normalized, integrationEvent.EmailVersion);
         if (applied.IsSuccess && applied.Value)
+        {
             await users.UpdateAsync(user, cancellationToken);
+            if (normalized != previousEmail)
+            {
+                await resetTokens.RevokeAllForUserAsync(user.Id.Value, cancellationToken);
+                logger.LogInformation(
+                    "Revoked the open password links of user {UserId} after {EventType} {EventId}",
+                    integrationEvent.UserId,
+                    nameof(UserEmailChanged),
+                    integrationEvent.EventId);
+            }
+        }
     }
 
     private async Task<bool> TryFreeExpiredRegistrationAsync(User holder, CancellationToken cancellationToken) =>
