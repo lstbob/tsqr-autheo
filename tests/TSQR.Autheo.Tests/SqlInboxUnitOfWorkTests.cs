@@ -20,9 +20,12 @@ public class SqlInboxUnitOfWorkTests
             }
         }
 
+        public Exception? SaveFailure { get; init; }
+
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             Saves++;
+            if (SaveFailure is not null) throw SaveFailure;
             return Task.FromResult(0);
         }
 
@@ -68,5 +71,19 @@ public class SqlInboxUnitOfWorkTests
 
         Assert.Equal(1, inner.Rollbacks);
         Assert.Equal(0, inner.Saves);
+    }
+
+    [Fact]
+    public async Task CommitAsync_lets_the_error_of_the_sql_unit_of_work_reach_the_caller()
+    {
+        var failure = new InvalidOperationException("commit failed");
+        var inner = new RecordingSqlUnitOfWork { SaveFailure = failure };
+        IInboxUnitOfWork unitOfWork = new SqlInboxUnitOfWork(inner);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => unitOfWork.CommitAsync(CancellationToken.None));
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(1, inner.Saves);
     }
 }
