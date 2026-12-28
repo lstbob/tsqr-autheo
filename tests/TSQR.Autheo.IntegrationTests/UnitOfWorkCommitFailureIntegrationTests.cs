@@ -86,4 +86,38 @@ public sealed class UnitOfWorkCommitFailureIntegrationTests(AutheoFixture fixtur
 
         Assert.Equal(0, await CountUsersAsync(id));
     }
+
+    [Fact]
+    public async Task A_serialization_failure_at_commit_throws_once_and_stores_no_row()
+    {
+        var name = $"commit_probe_{Guid.NewGuid():N}";
+        await fixture.ExecuteAsync(
+            $$"""
+            CREATE TABLE {{name}} (Id UUID PRIMARY KEY);
+            CREATE FUNCTION {{name}}_fail() RETURNS trigger AS $$
+            BEGIN
+                RAISE EXCEPTION 'serialization failure at commit' USING ERRCODE = '40001';
+            END;
+            $$ LANGUAGE plpgsql;
+            CREATE CONSTRAINT TRIGGER {{name}}_trg AFTER INSERT ON {{name}}
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{name}}_fail();
+            """);
+        try
+        {
+            using var uow = new DapperUnitOfWork(fixture.ConnectionString);
+            var id = Guid.NewGuid();
+            await uow.Connection.ExecuteAsync($"INSERT INTO {name} (Id) VALUES (@Id)", new { Id = id });
+
+            var exception = await Assert.ThrowsAsync<PostgresException>(() => uow.SaveChangesAsync());
+
+            Assert.Equal("40001", exception.SqlState);
+            Assert.True(exception.IsTransient);
+            Assert.Equal(0, await fixture.ScalarAsync<long>($"SELECT count(*) FROM {name}"));
+            Assert.False(HoldsTransaction(uow));
+        }
+        finally
+        {
+            await fixture.ExecuteAsync($"DROP TABLE {name}; DROP FUNCTION {name}_fail();");
+        }
+    }
 }
