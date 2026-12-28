@@ -152,7 +152,7 @@ public sealed class BrokerDownIntegrationTests(AutheoFixture fixture)
             connectionString, fixture.SigningKey,
             broker: new BrokerSettings("127.0.0.1", port, BrokerUser, BrokerPassword));
         using var client = factory.CreateClient();
-        var pending = OutboxProbeEvent.New("after the broker came up");
+        var pending = OutboxProbeEvent.New("before the broker came up");
         await PublishPendingAsync(factory, pending);
         await Task.Delay(TimeSpan.FromSeconds(2));
 
@@ -165,13 +165,15 @@ public sealed class BrokerDownIntegrationTests(AutheoFixture fixture)
         var settings = new BrokerSettings("127.0.0.1", port, BrokerUser, BrokerPassword);
         var queue = "outbox-probe-" + Guid.NewGuid().ToString("N");
         await settings.BindProbeQueueAsync(queue, OutboxProbeEvent.EventName);
+        var afterBinding = OutboxProbeEvent.New("after the queue was bound");
+        await PublishPendingAsync(factory, afterBinding);
 
         ReceivedMessage? received = null;
         var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(3);
         while (received is null && DateTime.UtcNow < deadline)
         {
             var message = await settings.ReceiveAsync(queue, TimeSpan.FromSeconds(5));
-            if (message?.MessageId == pending.EventId.ToString())
+            if (message?.MessageId == afterBinding.EventId.ToString())
                 received = message;
         }
 
