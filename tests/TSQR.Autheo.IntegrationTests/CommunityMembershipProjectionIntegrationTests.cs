@@ -10,7 +10,7 @@ namespace TSQR.Autheo.IntegrationTests;
 [Collection(AutheoCollection.Name)]
 public sealed class CommunityMembershipProjectionIntegrationTests(AutheoFixture fixture)
 {
-    private const string Consumer = "tsqr-autheo.community-membership";
+    private const string Consumer = MembershipEvents.Consumer;
 
     private AutheoWebApplicationFactory Factory => fixture.ProjectionFactory;
 

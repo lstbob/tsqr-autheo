@@ -1,6 +1,7 @@
 using Npgsql;
 using TSQR.Autheo.Application.Services;
 using Testcontainers.PostgreSql;
+using Testcontainers.RabbitMq;
 
 namespace TSQR.Autheo.IntegrationTests;
 
@@ -12,23 +13,35 @@ public sealed class AutheoFixture : IAsyncLifetime
         .WithDatabase(DatabaseName)
         .Build();
 
+    private const string BrokerUser = "dummy-broker-user";
+    private const string BrokerPassword = "dummy-broker-password";
+
+    private readonly RabbitMqContainer _broker = new RabbitMqBuilder("rabbitmq:4")
+        .WithUsername(BrokerUser)
+        .WithPassword(BrokerPassword)
+        .Build();
+
     private readonly List<string> _appliedScripts = [];
 
     public TestSigningKey SigningKey { get; } = new();
     public TestTokenFactory Tokens => new(SigningKey);
     public AutheoWebApplicationFactory Factory { get; private set; } = null!;
     public AutheoWebApplicationFactory ProjectionFactory { get; private set; } = null!;
+    public BrokerSettings Broker => new(
+        _broker.Hostname, _broker.GetMappedPublicPort(5672), BrokerUser, BrokerPassword);
     public string ConnectionString => _container.GetConnectionString();
     public IReadOnlyList<string> AppliedScripts => _appliedScripts;
 
     public async Task InitializeAsync()
     {
-        await _container.StartAsync();
+        await Task.WhenAll(_container.StartAsync(), _broker.StartAsync());
         await ApplyInitScriptsAsync();
         await SeedAdminAsync();
         Factory = new AutheoWebApplicationFactory(ConnectionString, SigningKey);
         ProjectionFactory = new AutheoWebApplicationFactory(
-            ConnectionString, SigningKey, useProjectionResolver: true);
+            ConnectionString, SigningKey, useProjectionResolver: true, broker: Broker);
+        _ = ProjectionFactory.Services;
+        await Broker.WaitForConsumerQueueAsync(TimeSpan.FromSeconds(60));
     }
 
     public async Task DisposeAsync()
@@ -38,6 +51,7 @@ public sealed class AutheoFixture : IAsyncLifetime
         if (ProjectionFactory is not null)
             await ProjectionFactory.DisposeAsync();
         await _container.DisposeAsync();
+        await _broker.DisposeAsync();
     }
 
     public async Task ApplyInitScriptsAsync()

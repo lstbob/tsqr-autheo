@@ -196,6 +196,15 @@ When `Identity__UseRoleGrants` is `false` (the default), autheo takes the role f
 processed event ids are kept in `processed_integration_events`, so a redelivered
 event changes nothing. autheo does not call the tool library.
 
+The consumer of `TSQR.Common.Messaging.RabbitMq` delivers the events. It runs
+only when `RabbitMq:Host` is set (with `RabbitMq:User`, `RabbitMq:Password`
+and, in the stack, `RabbitMq:DeclareTopology=false`); `RabbitMq:Consumer:ServiceName`
+is `tsqr-autheo`. Each delivery checks the inbox once and commits the inbox row
+and the projection change in one transaction. The broker must bind
+`MemberJoinedCommunity` and `MemberLeftCommunity` to the queue of `tsqr-autheo`.
+When the broker is down, autheo starts and signs users in, and the consumer start
+repeats in the background with a growing delay (1 s up to 30 s).
+
 A subject with no active membership gets a token without `community_id`;
 tenant-scoped services must reject such tokens with `403` rather than falling
 back to a default community. When a subject has several active memberships, the
