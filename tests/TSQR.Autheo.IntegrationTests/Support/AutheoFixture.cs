@@ -83,7 +83,10 @@ public sealed class AutheoFixture : IAsyncLifetime
 
         foreach (var path in InfraScripts.FindAll())
         {
-            var script = prefix + await File.ReadAllTextAsync(path);
+            var body = await File.ReadAllTextAsync(path);
+            if (database is not null)
+                body = body.Replace("\\connect " + DatabaseName, "\\connect " + database, StringComparison.Ordinal);
+            var script = prefix + body;
             var result = await _container.ExecScriptAsync(script);
             if (result.ExitCode != 0)
                 throw new InvalidOperationException(

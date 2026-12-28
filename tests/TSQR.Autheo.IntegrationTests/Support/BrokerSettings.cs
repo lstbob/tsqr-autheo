@@ -60,7 +60,7 @@ public sealed record BrokerSettings(string Host, int Port, string User, string P
         await using var connection = await CreateFactory().CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
         await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Topic, durable: true);
-        await channel.QueueDeclareAsync(queue, durable: false, exclusive: false, autoDelete: false);
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false);
         await channel.QueueBindAsync(queue, ExchangeName, eventName);
     }
 
