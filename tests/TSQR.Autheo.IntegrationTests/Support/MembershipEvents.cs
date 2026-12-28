@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using TSQR.Autheo.Application.IntegrationEvents;
 using TSQR.Common.Messaging;
 
@@ -6,6 +6,8 @@ namespace TSQR.Autheo.IntegrationTests;
 
 public static class MembershipEvents
 {
+    public const string Consumer = "tsqr-autheo";
+
     public static DateTime At(int hour) => new(2026, 1, 1, hour, 0, 0, DateTimeKind.Utc);
 
     public static MemberJoinedCommunity Joined(
@@ -28,11 +30,51 @@ public static class MembershipEvents
             UserId = userId,
         };
 
-    public static async Task HandleAsync<TEvent>(AutheoWebApplicationFactory factory, TEvent integrationEvent)
-        where TEvent : IntegrationEvent
+    public static string NameOf(IntegrationEvent integrationEvent) => integrationEvent switch
     {
-        using var scope = factory.Services.CreateScope();
-        var handler = scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<TEvent>>();
-        await handler.HandleAsync(integrationEvent, CancellationToken.None);
+        MemberJoinedCommunity => "MemberJoinedCommunity",
+        MemberLeftCommunity => "MemberLeftCommunity",
+        _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent)),
+    };
+
+    public static Task PublishAsync(
+        AutheoWebApplicationFactory factory, IntegrationEvent integrationEvent, Guid? messageId = null) =>
+        factory.Broker!.PublishAsync(integrationEvent, NameOf(integrationEvent), messageId);
+
+    public static async Task HandleAsync(AutheoWebApplicationFactory factory, IntegrationEvent integrationEvent)
+    {
+        await PublishAsync(factory, integrationEvent);
+        await WaitForDrainAsync(factory);
+    }
+
+    public static async Task WaitForDrainAsync(AutheoWebApplicationFactory factory)
+    {
+        var marker = Joined(Guid.NewGuid(), 999_001, At(1));
+        await PublishAsync(factory, marker);
+        await WaitForInboxRowAsync(factory.ConnectionString, marker.EventId, TimeSpan.FromSeconds(30));
+        await Task.Delay(300);
+    }
+
+    public static async Task WaitForInboxRowAsync(string connectionString, Guid eventId, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!await InboxRowExistsAsync(connectionString, eventId))
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException($"No inbox row for event {eventId} within {timeout}.");
+            await Task.Delay(100);
+        }
+    }
+
+    public static async Task<bool> InboxRowExistsAsync(string connectionString, Guid eventId)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM processed_integration_events WHERE event_id = @E AND consumer = @C)",
+            connection);
+        command.Parameters.AddWithValue("E", eventId);
+        command.Parameters.AddWithValue("C", Consumer);
+        return (bool)(await command.ExecuteScalarAsync())!;
     }
 }

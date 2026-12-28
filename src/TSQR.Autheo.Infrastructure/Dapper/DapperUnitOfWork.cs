@@ -58,6 +58,21 @@ public sealed class DapperUnitOfWork(string connectionString) : ISqlUnitOfWork, 
         }
     }
 
+    public async Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        if (_transaction is null) return;
+        try
+        {
+            await _transaction.RollbackAsync(cancellationToken);
+        }
+        finally
+        {
+            _transaction.Dispose();
+            _transaction = null;
+            _connectionAdapter = new DapperConnection(_connection, null);
+        }
+    }
+
     private static bool IsTransient(Exception ex)
     {
         if (ex is NpgsqlException npgsql)

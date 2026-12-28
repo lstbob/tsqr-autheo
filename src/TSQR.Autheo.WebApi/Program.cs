@@ -9,9 +9,12 @@ using TSQR.Autheo.Infrastructure.Dapper;
 using TSQR.Autheo.Infrastructure.Dapper.Repositories;
 using TSQR.Autheo.Infrastructure.Options;
 using TSQR.Autheo.Infrastructure.Services;
+using TSQR.Autheo.WebApi.Messaging;
 using TSQR.Autheo.WebApi.RateLimiting;
 using TSQR.Autheo.WebApi.Security;
+using TSQR.Autheo.Application.IntegrationEvents;
 using TSQR.Common.Messaging;
+using TSQR.Common.Messaging.RabbitMq;
 using TSQR.Common.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -91,6 +94,15 @@ builder.Services.AddScoped<ICommunityMembershipProjection>(sp => sp.GetRequiredS
 builder.Services.AddScoped<IInboxStore, DapperInboxStore>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["RabbitMq:Host"]))
+{
+    builder.Services.AddTsqrIntegrationEventConsumer(builder.Configuration);
+    builder.Services.AddIntegrationEventHandler<MemberJoinedCommunity, MemberJoinedCommunityHandler>();
+    builder.Services.AddIntegrationEventHandler<MemberLeftCommunity, MemberLeftCommunityHandler>();
+    builder.Services.AddScoped<IInboxUnitOfWork, SqlInboxUnitOfWork>();
+    builder.Services.MakeConsumerStartResilient();
+}
 
 var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
 builder.Services.AddSingleton(emailOptions);
