@@ -92,6 +92,8 @@ builder.Services.AddScoped<CommunityMembershipStore>();
 builder.Services.AddScoped<ICommunityResolver>(sp => sp.GetRequiredService<CommunityMembershipStore>());
 builder.Services.AddScoped<ICommunityMembershipProjection>(sp => sp.GetRequiredService<CommunityMembershipStore>());
 builder.Services.AddScoped<IInboxStore, DapperInboxStore>();
+builder.Services.AddScoped<IOutboxStore, DapperOutboxStore>();
+builder.Services.AddScoped<ICrossDomainEventBus, OutboxCrossDomainEventBus>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 
@@ -101,7 +103,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["RabbitMq:Host"]))
     builder.Services.AddIntegrationEventHandler<MemberJoinedCommunity, MemberJoinedCommunityHandler>();
     builder.Services.AddIntegrationEventHandler<MemberLeftCommunity, MemberLeftCommunityHandler>();
     builder.Services.AddScoped<IInboxUnitOfWork, SqlInboxUnitOfWork>();
+    builder.Services.AddTsqrRabbitMqTransport(builder.Configuration);
     builder.Services.MakeConsumerStartResilient();
+    builder.Services.AddHostedService<OutboxPublisherService>();
 }
 
 var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();

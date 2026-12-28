@@ -8,18 +8,20 @@ public static class ResilientConsumerExtensions
 
     public static IServiceCollection MakeConsumerStartResilient(this IServiceCollection services)
     {
-        var consumer = services.LastOrDefault(d =>
+        var broker = services.Where(d =>
             d.ServiceType == typeof(IHostedService)
-            && d.ImplementationType?.Assembly.GetName().Name == BrokerAssembly);
-        if (consumer?.ImplementationType is not { } implementationType)
-            return services;
+            && d.ImplementationType?.Assembly.GetName().Name == BrokerAssembly).ToList();
+        foreach (var descriptor in broker)
+        {
+            var implementationType = descriptor.ImplementationType!;
+            services.Remove(descriptor);
+            services.AddSingleton(implementationType);
+            services.AddSingleton<IHostedService>(sp => new ResilientHostedService(
+                (IHostedService)sp.GetRequiredService(implementationType),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<ResilientHostedService>>()));
+        }
 
-        services.Remove(consumer);
-        services.AddSingleton(implementationType);
-        services.AddSingleton<IHostedService>(sp => new ResilientHostedService(
-            (IHostedService)sp.GetRequiredService(implementationType),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<ResilientHostedService>>()));
         return services;
     }
 }

@@ -8,13 +8,15 @@ namespace TSQR.Autheo.IntegrationTests;
 public sealed class AutheoFixture : IAsyncLifetime
 {
     private const string DatabaseName = "tsqr_autheo";
+    public const string PostgresPassword = "dummy-postgres-password";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16")
         .WithDatabase(DatabaseName)
+        .WithPassword(PostgresPassword)
         .Build();
 
     private const string BrokerUser = "dummy-broker-user";
-    private const string BrokerPassword = "dummy-broker-password";
+    public const string BrokerPassword = "dummy-broker-password";
 
     private readonly RabbitMqContainer _broker = new RabbitMqBuilder("rabbitmq:4")
         .WithUsername(BrokerUser)
@@ -57,15 +59,42 @@ public sealed class AutheoFixture : IAsyncLifetime
     public async Task ApplyInitScriptsAsync()
     {
         _appliedScripts.Clear();
-        foreach (var path in InitScriptLocator.FindScripts())
+        _appliedScripts.AddRange(await ApplyScriptsAsync(null));
+    }
+
+    public async Task<string> CreateIsolatedDatabaseAsync()
+    {
+        var name = "autheo_" + Guid.NewGuid().ToString("N");
+        await using (var connection = await OpenConnectionAsync())
+        await using (var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection))
+            await command.ExecuteNonQueryAsync();
+        await ApplyScriptsAsync(name);
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+    }
+
+    private async Task<List<string>> ApplyScriptsAsync(string? database)
+    {
+        var applied = new List<string>();
+        var prefix = (database is null ? "" : $"\\connect {database}\n") + "\\set ON_ERROR_STOP on\n";
+        var journal = await _container.ExecScriptAsync(
+            prefix + "CREATE TABLE IF NOT EXISTS public.\"_SchemaVersions\" (script_name text PRIMARY KEY);");
+        if (journal.ExitCode != 0)
+            throw new InvalidOperationException($"The _SchemaVersions table was not created: {journal.Stderr}");
+
+        foreach (var path in InfraScripts.FindAll())
         {
-            var script = "\\set ON_ERROR_STOP on\n" + await File.ReadAllTextAsync(path);
+            var body = await File.ReadAllTextAsync(path);
+            if (database is not null)
+                body = body.Replace("\\connect " + DatabaseName, "\\connect " + database, StringComparison.Ordinal);
+            var script = prefix + body;
             var result = await _container.ExecScriptAsync(script);
             if (result.ExitCode != 0)
                 throw new InvalidOperationException(
                     $"Init script {Path.GetFileName(path)} failed with exit code {result.ExitCode}: {result.Stderr}");
-            _appliedScripts.Add(Path.GetFileName(path));
+            applied.Add(Path.GetFileName(path));
         }
+
+        return applied;
     }
 
     private Task<int> SeedAdminAsync() =>
