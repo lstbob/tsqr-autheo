@@ -15,8 +15,12 @@ public sealed class ResilientHostedService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var delay = InitialDelay;
+        var failedAttempt = false;
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (failedAttempt)
+                await ReleaseAsync();
+
             try
             {
                 await inner.StartAsync(stoppingToken);
@@ -33,6 +37,7 @@ public sealed class ResilientHostedService(
                     "The broker consumer did not start ({Reason}). Retrying in {Delay}.",
                     ex.GetType().Name,
                     delay);
+                failedAttempt = true;
             }
 
             try
@@ -45,6 +50,18 @@ public sealed class ResilientHostedService(
             }
 
             delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxDelay.Ticks));
+        }
+    }
+
+    private async Task ReleaseAsync()
+    {
+        try
+        {
+            await inner.StopAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Releasing the half-started broker consumer failed.");
         }
     }
 
