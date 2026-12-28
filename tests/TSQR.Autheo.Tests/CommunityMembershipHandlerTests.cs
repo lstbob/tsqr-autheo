@@ -16,7 +16,7 @@ public class CommunityMembershipHandlerTests
     private static DateTime At(int hour) => new(2026, 1, 1, hour, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task A_delivered_MemberJoinedCommunity_is_recorded_with_its_inbox_row()
+    public async Task MemberJoined_handler_applies_the_membership()
     {
         var userId = Guid.NewGuid();
 
@@ -31,7 +31,7 @@ public class CommunityMembershipHandlerTests
     }
 
     [Fact]
-    public async Task A_delivered_MemberLeftCommunity_is_recorded_with_its_inbox_row()
+    public async Task MemberLeft_handler_applies_the_leave()
     {
         var userId = Guid.NewGuid();
 
