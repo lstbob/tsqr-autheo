@@ -100,6 +100,14 @@ builder.Services.AddScoped<ICommunityMembershipProjection>(sp => sp.GetRequiredS
 builder.Services.AddScoped<IInboxStore, DapperInboxStore>();
 builder.Services.AddScoped<IOutboxStore, DapperOutboxStore>();
 builder.Services.AddScoped<ICrossDomainEventBus, OutboxCrossDomainEventBus>();
+builder.Services.AddScoped<IConfirmedAccountReader, ConfirmedAccountReader>();
+builder.Services.AddOptionsWithValidateOnStart<AccountConfirmedBackfillOptions>()
+    .BindConfiguration(AccountConfirmedBackfillOptions.SectionName)
+    .Validate(
+        options => options.BatchSize >= 1,
+        "AccountConfirmedBackfill:BatchSize must be at least 1.");
+if (bool.TryParse(builder.Configuration[$"{AccountConfirmedBackfillOptions.SectionName}:Enabled"], out var backfillEnabled) && backfillEnabled)
+    builder.Services.AddHostedService<AccountConfirmedBackfillService>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 

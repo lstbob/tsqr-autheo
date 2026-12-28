@@ -529,3 +529,33 @@ internal sealed class FakeCommunityMembershipProjection : ICommunityMembershipPr
         return Task.CompletedTask;
     }
 }
+
+internal sealed class FakeCrossDomainEventBus : ICrossDomainEventBus
+{
+    public List<IIntegrationEvent> Published { get; } = [];
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken = default)
+        where TEvent : class, IIntegrationEvent
+    {
+        Published.Add(integrationEvent);
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class FakeConfirmedAccountReader(IEnumerable<ConfirmedAccount> accounts) : IConfirmedAccountReader
+{
+    private readonly List<ConfirmedAccount> _accounts = accounts.OrderBy(a => a.UserId).ToList();
+
+    public List<(Guid After, int Limit)> Calls { get; } = [];
+
+    public Task<IReadOnlyList<ConfirmedAccount>> ListAfterAsync(
+        Guid afterUserId, int limit, CancellationToken cancellationToken = default)
+    {
+        Calls.Add((afterUserId, limit));
+        IReadOnlyList<ConfirmedAccount> page = _accounts
+            .Where(a => a.UserId.CompareTo(afterUserId) > 0)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult(page);
+    }
+}

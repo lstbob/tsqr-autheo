@@ -31,6 +31,15 @@ public class OptionsStartupTests
         AssertStartFails(key, "Development", (key, value));
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void Host_does_not_start_when_the_backfill_batch_size_is_not_positive(string batchSize) =>
+        AssertStartFails(
+            "AccountConfirmedBackfill:BatchSize",
+            "Development",
+            ("AccountConfirmedBackfill:BatchSize", batchSize));
+
+    [Theory]
     [InlineData("Email:PasswordResetUrl", "/reset-password")]
     [InlineData("Email:SmtpPort", "0")]
     [InlineData("Email:SmtpPort", "65536")]

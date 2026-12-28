@@ -74,6 +74,15 @@ Environment variables:
 | `Email__SmtpUserName` / `Email__SmtpPassword` | Optional SMTP credentials |
 | `Email__FromAddress` / `Email__FromName` | Optional sender identity |
 
+## AccountConfirmed
+
+Setting the first password publishes `AccountConfirmed` (user id, email and full name) through the outbox.
+To send it for the existing users, start with `AccountConfirmedBackfill__Enabled=true`, wait for
+the log line and for the outbox to drain, then remove the flag. Run
+`scripts/compare-confirmed-emails.sh` (needs `AUTHEO_DATABASE_URL` and `IDENTITY_DATABASE_URL`);
+the next step starts only when it exits 0. Leave the passwords out of the URLs and set
+`AUTHEO_DATABASE_PASSWORD` and `IDENTITY_DATABASE_PASSWORD` (or use `~/.pgpass`), so they stay out of the process list. See `docs/JWT-CONTRACT.md`.
+
 ## Seeded admin
 
 An admin user is seeded by `tsqr-deploy/infra/03-autheo.sql`:

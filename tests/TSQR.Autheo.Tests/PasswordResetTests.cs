@@ -116,7 +116,7 @@ public class PasswordResetTests
         tokenRepo.Tokens.Add(resetToken);
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow, new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(
             new ResetPasswordCommand(rawToken, "Correct-Horse-42"));
@@ -175,7 +175,7 @@ public class PasswordResetTests
         tokenRepo.Tokens.Add(PasswordResetToken.Create(
             user.Id.Value, PasswordResetTokenSecret.Hash(rawToken), user.RegistrationExpiresAt));
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), new FakeUnitOfWork());
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), new FakeUnitOfWork(), new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(new ResetPasswordCommand(rawToken, "Correct-Horse-42"));
 
@@ -199,7 +199,7 @@ public class PasswordResetTests
         tokenRepo.Tokens.Add(resetToken);
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow, new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(
             new ResetPasswordCommand(rawToken, "Correct-Horse-42"));
@@ -218,7 +218,7 @@ public class PasswordResetTests
         var tokenRepo = new FakePasswordResetTokenRepository();
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, new FakeRefreshTokenRepository(), new FakePasswordHasher(), uow, new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(
             new ResetPasswordCommand("token", "short"));
@@ -247,7 +247,7 @@ public class PasswordResetTests
         await refreshRepo.AddAsync(NewRefreshToken(user, "r1"));
         var uow = new FakeUnitOfWork();
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), uow);
+            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), uow, new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(new ResetPasswordCommand(rawToken, password));
 
@@ -279,7 +279,7 @@ public class PasswordResetTests
         await refreshRepo.AddAsync(NewRefreshToken(user, "u2"));
         await refreshRepo.AddAsync(NewRefreshToken(other, "o1"));
         var handler = new ResetPasswordHandler(
-            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), new FakeUnitOfWork());
+            userRepo, tokenRepo, refreshRepo, new FakePasswordHasher(), new FakeUnitOfWork(), new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(new ResetPasswordCommand(rawToken, "Correct-Horse-42"));
 
@@ -302,7 +302,7 @@ public class PasswordResetTests
             new FakePasswordResetTokenRepository(),
             refreshRepo,
             new FakePasswordHasher(),
-            new FakeUnitOfWork());
+            new FakeUnitOfWork(), new FakeCrossDomainEventBus(), TimeProvider.System);
 
         var result = await handler.ExecuteAsync(
             new ResetPasswordCommand(PasswordResetTokenSecret.Create(), "Correct-Horse-42"));
