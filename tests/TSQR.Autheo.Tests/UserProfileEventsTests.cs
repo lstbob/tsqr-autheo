@@ -57,8 +57,11 @@ public class UserProfileEventsTests
         EmailHandler().HandleAsync(
             new UserEmailChanged
             {
-                EventId = Guid.NewGuid(), OccurredOn = DateTime.UtcNow,
-                UserId = userId, NewEmail = email, EmailVersion = version,
+                EventId = Guid.NewGuid(),
+                OccurredOn = DateTime.UtcNow,
+                UserId = userId,
+                NewEmail = email,
+                EmailVersion = version,
             },
             CancellationToken.None);
 
@@ -66,8 +69,11 @@ public class UserProfileEventsTests
         NameHandler().HandleAsync(
             new UserNameChanged
             {
-                EventId = Guid.NewGuid(), OccurredOn = DateTime.UtcNow,
-                UserId = userId, FullName = name, NameVersion = version,
+                EventId = Guid.NewGuid(),
+                OccurredOn = DateTime.UtcNow,
+                UserId = userId,
+                FullName = name,
+                NameVersion = version,
             },
             CancellationToken.None);
 
