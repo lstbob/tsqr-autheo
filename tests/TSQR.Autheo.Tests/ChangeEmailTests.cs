@@ -14,7 +14,7 @@ public class ChangeEmailTests
         var repo = new FakeUserRepository();
         repo.Users.Add(user);
         var uow = new FakeUnitOfWork();
-        var handler = new ChangeEmailHandler(repo, uow);
+        var handler = new ChangeEmailHandler(repo, new FakePasswordResetTokenRepository(), uow);
 
         var result = await handler.ExecuteAsync(
             new ChangeEmailCommand(user.Id.Value, " New@Example.COM "));
@@ -33,7 +33,7 @@ public class ChangeEmailTests
         var repo = new FakeUserRepository();
         repo.Users.AddRange([user, other]);
         var uow = new FakeUnitOfWork();
-        var handler = new ChangeEmailHandler(repo, uow);
+        var handler = new ChangeEmailHandler(repo, new FakePasswordResetTokenRepository(), uow);
 
         var result = await handler.ExecuteAsync(
             new ChangeEmailCommand(user.Id.Value, "taken@example.com"));
@@ -52,7 +52,7 @@ public class ChangeEmailTests
         var pending = TestUsers.Unconfirmed("wanted@example.com", TimeSpan.FromHours(ageInHours));
         var repo = new FakeUserRepository();
         repo.Users.AddRange([user, pending]);
-        var handler = new ChangeEmailHandler(repo, new FakeUnitOfWork());
+        var handler = new ChangeEmailHandler(repo, new FakePasswordResetTokenRepository(), new FakeUnitOfWork());
 
         var result = await handler.ExecuteAsync(
             new ChangeEmailCommand(user.Id.Value, "wanted@example.com"));
@@ -64,7 +64,7 @@ public class ChangeEmailTests
     [Fact]
     public async Task ChangeEmail_UserNotFound_ReturnsNotFound()
     {
-        var handler = new ChangeEmailHandler(new FakeUserRepository(), new FakeUnitOfWork());
+        var handler = new ChangeEmailHandler(new FakeUserRepository(), new FakePasswordResetTokenRepository(), new FakeUnitOfWork());
 
         var result = await handler.ExecuteAsync(
             new ChangeEmailCommand(Guid.NewGuid(), "new@example.com"));
@@ -79,7 +79,7 @@ public class ChangeEmailTests
         var user = NewUser("old@example.com");
         var repo = new FakeUserRepository();
         repo.Users.Add(user);
-        var handler = new ChangeEmailHandler(repo, new FakeUnitOfWork());
+        var handler = new ChangeEmailHandler(repo, new FakePasswordResetTokenRepository(), new FakeUnitOfWork());
 
         var result = await handler.ExecuteAsync(
             new ChangeEmailCommand(user.Id.Value, "not-an-email"));
