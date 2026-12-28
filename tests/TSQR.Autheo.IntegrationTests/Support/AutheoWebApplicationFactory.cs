@@ -8,6 +8,7 @@ using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 using TSQR.Autheo.Infrastructure.Dapper;
 using TSQR.Autheo.Infrastructure.Dapper.Repositories;
+using TSQR.Common.Messaging;
 
 namespace TSQR.Autheo.IntegrationTests;
 
@@ -15,9 +16,14 @@ public sealed class AutheoWebApplicationFactory(
     string connectionString,
     TestSigningKey signingKey,
     bool useRoleGrants = false,
-    bool useProjectionResolver = false)
+    bool useProjectionResolver = false,
+    BrokerSettings? broker = null)
     : WebApplicationFactory<Program>
 {
+    public BrokerSettings? Broker => broker;
+    public string ConnectionString => connectionString;
+    public BrokerProbes Probes { get; } = new();
+
     public const string GatewayCredential = "integration-test-gateway-credential";
     public const string IdentityCredential = "integration-test-identity-credential";
     public const string IdentityGrantsKey = "integration-test-grants-key";
@@ -36,6 +42,15 @@ public sealed class AutheoWebApplicationFactory(
         builder.UseSetting("Jwt:KeyId", signingKey.KeyId);
         builder.UseSetting("ServiceCredentials:Gateway", GatewayCredential);
         builder.UseSetting("ServiceCredentials:Identity", IdentityCredential);
+        builder.UseSetting("RabbitMq:Host", broker?.Host ?? "");
+        if (broker is not null)
+        {
+            builder.UseSetting("RabbitMq:Port", broker.Port.ToString());
+            builder.UseSetting("RabbitMq:User", broker.User);
+            builder.UseSetting("RabbitMq:Password", broker.Password);
+            builder.UseSetting("RabbitMq:VirtualHost", "/");
+        }
+
         if (useRoleGrants)
         {
             builder.UseSetting("Identity:UseRoleGrants", "true");
@@ -53,6 +68,13 @@ public sealed class AutheoWebApplicationFactory(
                         if (b.Name?.Contains("RoleGrantSource", StringComparison.Ordinal) == true)
                             b.PrimaryHandler = IdentityGrants;
                     }));
+            }
+
+            if (broker is not null)
+            {
+                BrokerProbes.Decorate<IInboxStore>(services, (_, inner) => new ProbingInboxStore(inner, Probes));
+                BrokerProbes.Decorate<ICommunityMembershipProjection>(
+                    services, (_, inner) => new ProbingProjection(inner, Probes));
             }
 
             services.RemoveAll<IEmailSender>();
