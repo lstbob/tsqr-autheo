@@ -30,10 +30,32 @@ public static class MembershipEvents
             UserId = userId,
         };
 
+    public static UserEmailChanged EmailChanged(Guid userId, string email, int version) =>
+        new()
+        {
+            EventId = Guid.NewGuid(),
+            OccurredOn = DateTime.UtcNow,
+            UserId = userId,
+            NewEmail = email,
+            EmailVersion = version,
+        };
+
+    public static UserNameChanged NameChanged(Guid userId, string name, int version) =>
+        new()
+        {
+            EventId = Guid.NewGuid(),
+            OccurredOn = DateTime.UtcNow,
+            UserId = userId,
+            FullName = name,
+            NameVersion = version,
+        };
+
     public static string NameOf(IntegrationEvent integrationEvent) => integrationEvent switch
     {
         MemberJoinedCommunity => "MemberJoinedCommunity",
         MemberLeftCommunity => "MemberLeftCommunity",
+        UserEmailChanged => "UserEmailChanged",
+        UserNameChanged => "UserNameChanged",
         _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent)),
     };
 

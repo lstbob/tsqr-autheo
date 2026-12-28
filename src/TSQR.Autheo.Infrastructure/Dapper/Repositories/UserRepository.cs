@@ -7,7 +7,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByIdAsync(UserId id, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, xmin::text::bigint AS RowVersion FROM Users WHERE Id = @Id",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, EmailVersion, NameVersion, xmin::text::bigint AS RowVersion FROM Users WHERE Id = @Id",
             new { Id = id.Value });
         return row is null ? null : Map(row);
     }
@@ -15,7 +15,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         var row = await uow.Connection.QuerySingleOrDefaultAsync<UserRow>(
-            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, xmin::text::bigint AS RowVersion FROM Users WHERE Email = @Email",
+            "SELECT Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt, EmailVersion, NameVersion, xmin::text::bigint AS RowVersion FROM Users WHERE Email = @Email",
             new { Email = email });
         return row is null ? null : Map(row);
     }
@@ -67,7 +67,9 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                      IsActive = @IsActive,
                      IsEmailConfirmed = @IsEmailConfirmed,
                      UpdatedAt = @UpdatedAt,
-                     LastLoginAt = @LastLoginAt
+                     LastLoginAt = @LastLoginAt,
+                     EmailVersion = @EmailVersion,
+                     NameVersion = @NameVersion
                WHERE Id = @Id
                  AND xmin::text::bigint = @RowVersion
              RETURNING xmin::text::bigint",
@@ -82,6 +84,8 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
                 user.IsEmailConfirmed,
                 user.UpdatedAt,
                 LastLoginAt = (object?)user.LastLoginAt ?? DBNull.Value,
+                user.EmailVersion,
+                user.NameVersion,
                 user.RowVersion,
             });
 
@@ -118,7 +122,9 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         r.CreatedAt,
         r.UpdatedAt,
         r.LastLoginAt,
-        r.RowVersion);
+        r.RowVersion,
+        r.EmailVersion,
+        r.NameVersion);
 
     public sealed record UserRow(
         Guid Id,
@@ -131,5 +137,7 @@ public sealed class UserRepository(ISqlUnitOfWork uow) : IUserRepository
         DateTime CreatedAt,
         DateTime UpdatedAt,
         DateTime? LastLoginAt,
+        int EmailVersion,
+        int NameVersion,
         long RowVersion);
 }
