@@ -28,7 +28,7 @@ SELECT 'total ' || COUNT(*) FROM Users WHERE IsEmailConfirmed;
 COMMIT;
 SQL
   mismatches=0
-  total=0
+  total=""
   while IFS= read -r line; do
     case "$line" in
       total\ *) total="${line#total }" ;;
@@ -38,5 +38,6 @@ SQL
   if [ "$mismatches" -gt 0 ]; then
     exit 1
   fi
+  [ -n "$total" ] || { echo "comparison query failed" >&2; exit 2; }
   echo "all $total confirmed users match"
 }
