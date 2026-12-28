@@ -1,7 +1,9 @@
+using TSQR.Autheo.Application.IntegrationEvents;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Domain;
 using TSQR.Common.Errors;
 using TSQR.Common.Interactors;
+using TSQR.Common.Messaging;
 using TSQR.Common.Results;
 
 namespace TSQR.Autheo.Application.Commands;
@@ -13,7 +15,9 @@ public sealed class ResetPasswordHandler(
     IPasswordResetTokenRepository tokenRepo,
     IRefreshTokenRepository refreshRepo,
     IPasswordHasher passwordHasher,
-    IUnitOfWork uow)
+    IUnitOfWork uow,
+    ICrossDomainEventBus bus,
+    TimeProvider timeProvider)
     : IInteractor<ResetPasswordCommand, Result>
 {
     public async Task<Result> ExecuteAsync(ResetPasswordCommand command, CancellationToken ct = default)
@@ -37,11 +41,15 @@ public sealed class ResetPasswordHandler(
         if (user is null)
             return new NotFoundError("User", "User not found.");
 
+        var wasConfirmed = user.IsEmailConfirmed;
         var changeResult = user.SetPasswordFromEmailLink(passwordHasher.Hash(command.NewPassword));
         if (changeResult.IsFailure)
             return changeResult.Error;
 
         await userRepo.UpdateAsync(user, ct);
+        if (!wasConfirmed)
+            await bus.PublishAsync(
+                AccountConfirmed.For(user.Id.Value, user.Email, user.FullName, timeProvider.GetUtcNow().UtcDateTime), ct);
         await refreshRepo.RevokeAllForUserAsync(user.Id, command.ClientIp ?? "unknown", ct);
 
         resetToken.MarkAsUsed();

@@ -211,6 +211,24 @@ the transaction of that command. The outbox publisher sends them to the exchange
 count of a message that fails. It runs only when `RabbitMq:Host` is set; the
 table is created by `tsqr-deploy/migrations/tsqr_autheo`.
 
+### AccountConfirmed
+
+autheo publishes `AccountConfirmed` (routing key and event name `AccountConfirmed`,
+payload `UserId`, `Email`, `FullName`) when a user sets the first password with the
+registration link. The outbox row is written in the transaction of the password;
+a password reset by an already confirmed user publishes nothing. `Email` is
+trimmed and lower-case. The `EventId` is derived from the user id and the email,
+so the same pair is never queued twice, and a changed email is sent again.
+
+For the existing users, start autheo once with `AccountConfirmedBackfill__Enabled=true`
+(batch size `AccountConfirmedBackfill__BatchSize`, default 500). It queues one
+event for each confirmed user, logs the count and can run again without harm.
+Then run `scripts/compare-confirmed-emails.sh` with `AUTHEO_DATABASE_URL` and
+`IDENTITY_DATABASE_URL`, with the passwords in `AUTHEO_DATABASE_PASSWORD` and
+`IDENTITY_DATABASE_PASSWORD` rather than in the URLs. It prints the id of each confirmed user whose email in
+identity's `user_profiles` is missing or different, and exits 1. The next step
+starts only when it exits 0.
+
 A subject with no active membership gets a token without `community_id`;
 tenant-scoped services must reject such tokens with `403` rather than falling
 back to a default community. When a subject has several active memberships, the
