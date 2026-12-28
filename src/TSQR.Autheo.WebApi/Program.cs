@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,10 +20,8 @@ using TSQR.Common.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var jwtSection = builder.Configuration.GetSection("Jwt");
-builder.Services.Configure<JwtOptions>(jwtSection);
-builder.Services.AddOptions<JwtOptions>().ValidateOnStart();
-builder.Services.AddOptions<JwtOptions>()
+builder.Services.AddOptionsWithValidateOnStart<JwtOptions, JwtOptionsValidator>()
+    .BindConfiguration(JwtOptions.SectionName)
     .PostConfigure<IHostEnvironment>((options, environment) =>
         options.AllowSymmetricKey = environment.IsDevelopment());
 
@@ -39,31 +38,29 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
-builder.Services.AddOptions<RateLimitingOptions>()
-    .Bind(builder.Configuration.GetSection(RateLimitingOptions.SectionName))
-    .ValidateOnStart();
-builder.Services.AddSingleton<IValidateOptions<RateLimitingOptions>, RateLimitingOptionsValidator>();
+
+builder.Services.AddOptionsWithValidateOnStart<RateLimitingOptions, RateLimitingOptionsValidator>()
+    .BindConfiguration(RateLimitingOptions.SectionName);
 builder.Services.AddRateLimiter(_ => { });
 builder.Services.AddOptions<RateLimiterOptions>()
     .Configure<IOptions<RateLimitingOptions>>((options, limits) =>
         AuthRateLimitPolicies.Configure(options, limits.Value));
 
-builder.Services.AddOptions<ServiceCredentialOptions>()
-    .Bind(builder.Configuration.GetSection(ServiceCredentialOptions.SectionName))
-    .ValidateOnStart();
-builder.Services.AddSingleton<IValidateOptions<ServiceCredentialOptions>, ServiceCredentialOptionsValidator>();
+builder.Services.AddOptionsWithValidateOnStart<ServiceCredentialOptions, ServiceCredentialOptionsValidator>()
+    .BindConfiguration(ServiceCredentialOptions.SectionName);
 builder.Services.AddSingleton<ServiceCallerAuthenticator>();
 
-builder.Services.Configure<IdentityServiceOptions>(
-    builder.Configuration.GetSection(IdentityServiceOptions.SectionName));
-if (builder.Configuration.GetValue<bool>("Identity:UseRoleGrants"))
+builder.Services.AddOptionsWithValidateOnStart<IdentityServiceOptions>()
+    .BindConfiguration(IdentityServiceOptions.SectionName)
+    .Validate(
+        options => !options.UseRoleGrants || IsHttpUrl(options.BaseUrl),
+        "Identity:BaseUrl must be an absolute HTTP or HTTPS URL when Identity:UseRoleGrants is true.");
+if (builder.Configuration.GetValue<bool>(
+        $"{IdentityServiceOptions.SectionName}:{nameof(IdentityServiceOptions.UseRoleGrants)}"))
 {
-    builder.Services.AddHttpClient<IRoleGrantSource, IdentityRoleGrantSource>(client =>
+    builder.Services.AddHttpClient<IRoleGrantSource, IdentityRoleGrantSource>((sp, client) =>
     {
-        var baseUrl = builder.Configuration["Identity:BaseUrl"];
-        if (!string.IsNullOrWhiteSpace(baseUrl))
-            client.BaseAddress = new Uri(baseUrl);
-
+        client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<IdentityServiceOptions>>().Value.BaseUrl);
         client.Timeout = TimeSpan.FromSeconds(3);
     });
 }
@@ -72,8 +69,17 @@ else
     builder.Services.AddSingleton<IRoleGrantSource, StaticRoleGrantSource>();
 }
 
-builder.Services.AddOptions<AccountLockoutOptions>()
-    .Bind(builder.Configuration.GetSection(AccountLockoutOptions.SectionName));
+builder.Services.AddOptionsWithValidateOnStart<AccountLockoutOptions>()
+    .BindConfiguration(AccountLockoutOptions.SectionName)
+    .Validate(
+        options => options.MaxFailedAttempts >= 1,
+        "AccountLockout:MaxFailedAttempts must be at least 1.")
+    .Validate(
+        options => options.FailureWindow > TimeSpan.Zero,
+        "AccountLockout:FailureWindow must be greater than zero.")
+    .Validate(
+        options => options.LockoutDuration > TimeSpan.Zero,
+        "AccountLockout:LockoutDuration must be greater than zero.");
 builder.Services.AddAutheoApplication();
 
 var connectionString =
@@ -83,7 +89,7 @@ var connectionString =
 builder.Services.Replace(ServiceDescriptor.Singleton<ILoginAttemptTracker>(sp =>
     new DapperLoginAttemptTracker(
         connectionString,
-        sp.GetRequiredService<AccountLockoutOptions>(),
+        sp.GetRequiredService<IOptions<AccountLockoutOptions>>().Value,
         sp.GetRequiredService<TimeProvider>())));
 builder.Services.AddScoped<ISqlUnitOfWork>(_ => new DapperUnitOfWork(connectionString));
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWork>());
@@ -108,9 +114,22 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["RabbitMq:Host"]))
     builder.Services.AddHostedService<OutboxPublisherService>();
 }
 
-var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
-builder.Services.AddSingleton(emailOptions);
-if (!string.IsNullOrWhiteSpace(emailOptions.SmtpHost))
+builder.Services.AddOptionsWithValidateOnStart<EmailOptions>()
+    .BindConfiguration(EmailOptions.SectionName)
+    .Validate(
+        options => string.IsNullOrWhiteSpace(options.PasswordResetUrl) || IsHttpUrl(options.PasswordResetUrl),
+        "Email:PasswordResetUrl must be an absolute HTTP or HTTPS URL.")
+    .Validate(
+        options => string.IsNullOrWhiteSpace(options.SmtpHost) || options.SmtpPort is >= 1 and <= 65535,
+        "Email:SmtpPort must be between 1 and 65535 when Email:SmtpHost is set.")
+    .Validate(
+        options => string.IsNullOrWhiteSpace(options.SmtpHost) || MailAddress.TryCreate(options.FromAddress, out _),
+        "Email:FromAddress must be a valid email address when Email:SmtpHost is set.")
+    .Validate<IHostEnvironment>(
+        (options, environment) => !options.LogResetToken || !environment.IsProduction(),
+        "Email:LogResetToken must be false in Production.");
+if (!string.IsNullOrWhiteSpace(
+        builder.Configuration[$"{EmailOptions.SectionName}:{nameof(EmailOptions.SmtpHost)}"]))
     builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 else
     builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
@@ -120,5 +139,9 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseTsqrApiDefaults();
 app.Run();
+
+static bool IsHttpUrl(string? value) =>
+    Uri.TryCreate(value, UriKind.Absolute, out var uri)
+    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
 public partial class Program;

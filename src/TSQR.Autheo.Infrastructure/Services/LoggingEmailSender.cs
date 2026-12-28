@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Infrastructure.Options;
 
@@ -9,9 +10,11 @@ namespace TSQR.Autheo.Infrastructure.Services;
 /// when <see cref="EmailOptions.LogResetToken"/> is explicitly enabled.
 /// </summary>
 public sealed class LoggingEmailSender(
-    EmailOptions options,
+    IOptions<EmailOptions> options,
     ILogger<LoggingEmailSender> logger) : IEmailSender
 {
+    private readonly EmailOptions _options = options.Value;
+
     public Task SendPasswordResetAsync(
         string email,
         string token,
@@ -28,7 +31,7 @@ public sealed class LoggingEmailSender(
 
     public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
     {
-        if (!options.LogResetToken)
+        if (!_options.LogResetToken)
             LogNotConfigured();
         else
             logger.LogWarning("Registration requested for an address that has an account.");
@@ -38,7 +41,7 @@ public sealed class LoggingEmailSender(
 
     private Task LogLink(string kind, string token, DateTime expiresAt)
     {
-        if (!options.LogResetToken)
+        if (!_options.LogResetToken)
             LogNotConfigured();
         else
             logger.LogWarning(
@@ -57,10 +60,10 @@ public sealed class LoggingEmailSender(
 
     private string BuildResetUrl(string token)
     {
-        if (string.IsNullOrWhiteSpace(options.PasswordResetUrl))
+        if (string.IsNullOrWhiteSpace(_options.PasswordResetUrl))
             return $"token={token}";
 
-        var separator = options.PasswordResetUrl.Contains('?') ? '&' : '?';
-        return $"{options.PasswordResetUrl}{separator}token={Uri.EscapeDataString(token)}";
+        var separator = _options.PasswordResetUrl.Contains('?') ? '&' : '?';
+        return $"{_options.PasswordResetUrl}{separator}token={Uri.EscapeDataString(token)}";
     }
 }
