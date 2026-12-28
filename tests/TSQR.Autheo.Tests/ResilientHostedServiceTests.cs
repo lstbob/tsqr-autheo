@@ -190,4 +190,21 @@ public class ResilientHostedServiceTests
 
         Assert.Equal(1, inner.StopCalls);
     }
+
+    [Fact]
+    public async Task The_publisher_start_is_repeated_with_a_delay_until_it_succeeds()
+    {
+        var publisher = new FlakyHostedService(failures: 2);
+        var time = new RecordingTimeProvider();
+        var service = Create(publisher, time);
+
+        await service.StartAsync(CancellationToken.None);
+        await time.FireNextAsync();
+        await time.FireNextAsync();
+        await service.ExecuteTask!;
+
+        Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)], time.Delays);
+        Assert.Equal(3, publisher.StartCalls);
+        Assert.True(service.ExecuteTask!.IsCompletedSuccessfully);
+    }
 }

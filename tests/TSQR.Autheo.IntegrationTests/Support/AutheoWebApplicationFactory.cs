@@ -75,6 +75,8 @@ public sealed class AutheoWebApplicationFactory(
                 BrokerProbes.Decorate<IInboxStore>(services, (_, inner) => new ProbingInboxStore(inner, Probes));
                 BrokerProbes.Decorate<ICommunityMembershipProjection>(
                     services, (_, inner) => new ProbingProjection(inner, Probes));
+                BrokerProbes.Decorate<IIntegrationEventTransport>(
+                    services, (_, inner) => new ProbingTransport(inner, Probes));
             }
 
             services.RemoveAll<IEmailSender>();

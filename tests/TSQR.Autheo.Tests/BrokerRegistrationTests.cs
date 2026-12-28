@@ -6,6 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using TSQR.Autheo.Application.IntegrationEvents;
+using TSQR.Autheo.Infrastructure.Dapper;
+using TSQR.Autheo.WebApi.Messaging;
 using TSQR.Common.Messaging;
 
 namespace TSQR.Autheo.Tests;
@@ -71,7 +73,7 @@ public class BrokerRegistrationTests
         Assert.Contains(registrations.Descriptors, FromBroker);
         Assert.Equal(1, HandlersOf<MemberJoinedCommunity>(registrations));
         Assert.Equal(1, HandlersOf<MemberLeftCommunity>(registrations));
-        Assert.Single(registrations.Descriptors, d =>
+        Assert.Contains(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService) && d.ImplementationFactory is not null);
         Assert.DoesNotContain(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService)
@@ -95,6 +97,52 @@ public class BrokerRegistrationTests
         Assert.DoesNotContain(registrations.Descriptors, FromBroker);
         Assert.Equal(0, HandlersOf<MemberJoinedCommunity>(registrations));
         Assert.Equal(0, HandlersOf<MemberLeftCommunity>(registrations));
+    }
+
+    private static bool IsOutboxPublisher(ServiceDescriptor d) =>
+        d.ServiceType == typeof(OutboxPublisherService)
+        || d.ImplementationType == typeof(OutboxPublisherService);
+
+    [Fact]
+    public void With_a_broker_host_the_transport_and_the_outbox_publisher_are_registered()
+    {
+        var registrations = Build("broker.test");
+
+        Assert.Contains(registrations.Descriptors, d => d.ServiceType == typeof(IIntegrationEventTransport));
+        Assert.Contains(registrations.Descriptors, IsOutboxPublisher);
+        Assert.Contains(registrations.Descriptors, d =>
+            d.ServiceType == typeof(IHostedService)
+            && (d.ImplementationType == typeof(OutboxPublisherService) || d.ImplementationFactory is not null));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Without_a_broker_host_no_broker_service_and_no_outbox_publisher_are_registered(string? host)
+    {
+        var registrations = Build(host ?? "");
+
+        Assert.DoesNotContain(registrations.Descriptors, FromBroker);
+        Assert.DoesNotContain(registrations.Descriptors, d => d.ServiceType == typeof(IIntegrationEventTransport));
+        Assert.DoesNotContain(registrations.Descriptors, IsOutboxPublisher);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("broker.test")]
+    public void The_outbox_store_and_the_event_bus_are_scoped_services(string? host)
+    {
+        var registrations = Build(host);
+
+        Assert.Contains(registrations.Descriptors, d =>
+            d.ServiceType == typeof(IOutboxStore)
+            && d.Lifetime == ServiceLifetime.Scoped
+            && d.ImplementationType == typeof(DapperOutboxStore));
+        Assert.Contains(registrations.Descriptors, d =>
+            d.ServiceType == typeof(ICrossDomainEventBus)
+            && d.Lifetime == ServiceLifetime.Scoped
+            && d.ImplementationType == typeof(OutboxCrossDomainEventBus));
     }
 
     private static string CreatePublicKeyPem()

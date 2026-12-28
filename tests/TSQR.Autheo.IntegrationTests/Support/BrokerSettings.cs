@@ -54,4 +54,35 @@ public sealed record BrokerSettings(string Host, int Port, string User, string P
             integrationEvent, integrationEvent.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         await channel.BasicPublishAsync(ExchangeName, eventName, mandatory: false, properties, body);
     }
+
+    public async Task BindProbeQueueAsync(string queue, string eventName)
+    {
+        await using var connection = await CreateFactory().CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Topic, durable: true);
+        await channel.QueueDeclareAsync(queue, durable: false, exclusive: false, autoDelete: false);
+        await channel.QueueBindAsync(queue, ExchangeName, eventName);
+    }
+
+    public async Task<ReceivedMessage?> ReceiveAsync(string queue, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        await using var connection = await CreateFactory().CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        while (DateTime.UtcNow < deadline)
+        {
+            var result = await channel.BasicGetAsync(queue, autoAck: true);
+            if (result is not null)
+                return new ReceivedMessage(
+                    result.BasicProperties.MessageId,
+                    result.BasicProperties.Type,
+                    result.RoutingKey,
+                    System.Text.Encoding.UTF8.GetString(result.Body.ToArray()));
+            await Task.Delay(250);
+        }
+
+        return null;
+    }
 }
+
+public sealed record ReceivedMessage(string? MessageId, string? Type, string RoutingKey, string Body);

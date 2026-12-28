@@ -10,6 +10,8 @@ public sealed class BrokerProbes
     public ConcurrentQueue<(Guid EventId, string Consumer)> InboxChecks { get; } = new();
     public ConcurrentQueue<(Guid UserId, int CommunityId)> Applied { get; } = new();
     public ConcurrentDictionary<Guid, bool> FailingUsers { get; } = new();
+    public ConcurrentDictionary<Guid, bool> FailingEvents { get; } = new();
+    public ConcurrentQueue<Guid> PublishAttempts { get; } = new();
 
     public static void Decorate<T>(IServiceCollection services, Func<IServiceProvider, T, T> wrap)
         where T : class
@@ -55,5 +57,17 @@ internal sealed class ProbingProjection(ICommunityMembershipProjection inner, Br
         await inner.ApplyLeftAsync(userId, communityId, leftAt, ct);
         if (probes.FailingUsers.ContainsKey(userId))
             throw new InvalidOperationException("Projection write failed for the test.");
+    }
+}
+
+internal sealed class ProbingTransport(IIntegrationEventTransport inner, BrokerProbes probes)
+    : IIntegrationEventTransport
+{
+    public Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken = default)
+    {
+        probes.PublishAttempts.Enqueue(message.EventId);
+        if (probes.FailingEvents.ContainsKey(message.EventId))
+            throw new InvalidOperationException("The broker refused the message in the test.");
+        return inner.PublishAsync(message, cancellationToken);
     }
 }

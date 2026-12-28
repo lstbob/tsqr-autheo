@@ -25,7 +25,9 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
     [Fact]
     public async Task The_init_scripts_are_applied_in_file_name_order()
     {
-        var applied = fixture.AppliedScripts;
+        var applied = fixture.AppliedScripts
+            .Where(name => name.Contains("autheo", StringComparison.Ordinal))
+            .ToList();
 
         Assert.NotEmpty(applied);
         Assert.Equal(applied.OrderBy(name => name, StringComparer.Ordinal), applied);
@@ -39,6 +41,37 @@ public sealed class DatabaseSchemaIntegrationTests(AutheoFixture fixture)
                 "SELECT to_regclass(@Table) IS NOT NULL", ("Table", table));
             Assert.True(exists, $"The table {table} does not exist.");
         }
+    }
+
+    [Fact]
+    public async Task The_migration_scripts_are_applied_after_the_infra_scripts_in_file_name_order()
+    {
+        var applied = fixture.AppliedScripts;
+        var infra = applied.Where(name => name.Contains("autheo", StringComparison.Ordinal)).ToList();
+        var migrations = applied.Except(infra).ToList();
+
+        Assert.NotEmpty(infra);
+        Assert.Contains("0001_comment_schema_versions.sql", migrations);
+        Assert.Contains("0002_outbox_messages.sql", migrations);
+        Assert.Equal(infra.Concat(migrations), applied);
+        Assert.Equal(migrations.OrderBy(name => name, StringComparer.Ordinal), migrations);
+        Assert.Equal(
+            InfraScripts.FindMigrationScripts().Select(Path.GetFileName),
+            migrations);
+        Assert.True(await fixture.ScalarAsync<bool>(
+            "SELECT to_regclass(@Table) IS NOT NULL", ("Table", "outboxmessages")),
+            "The table OutboxMessages does not exist.");
+    }
+
+    [Fact]
+    public void The_containers_use_dummy_passwords()
+    {
+        var postgresPassword = new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Password;
+
+        Assert.Contains("dummy", postgresPassword);
+        Assert.Contains("dummy", fixture.Broker.Password);
+        Assert.Contains("dummy", AutheoFixture.PostgresPassword);
+        Assert.Contains("dummy", AutheoFixture.BrokerPassword);
     }
 
     [Fact]
