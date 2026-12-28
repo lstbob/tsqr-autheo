@@ -86,6 +86,23 @@ public sealed class AccountConfirmedIntegrationTests(AutheoFixture fixture)
     }
 
     [Fact]
+    public async Task Backfill_after_the_first_password_event_leaves_one_row_for_that_user()
+    {
+        var account = await fixture.RegisterAccountAsync();
+        Assert.Equal(1, await OutboxRowsAsync(account.Id));
+
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var handler = scope.ServiceProvider
+                .GetRequiredService<IInteractor<PublishAccountConfirmedForExistingUsersCommand, Result<int>>>();
+            var result = await handler.ExecuteAsync(new PublishAccountConfirmedForExistingUsersCommand());
+            Assert.True(result.IsSuccess);
+        }
+
+        Assert.Equal(1, await OutboxRowsAsync(account.Id));
+    }
+
+    [Fact]
     public async Task Compare_script_exits_zero_when_emails_match()
     {
         var autheo = await fixture.CreateIsolatedDatabaseAsync();
