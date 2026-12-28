@@ -9,9 +9,17 @@ public sealed record AccountConfirmed : IntegrationEvent
 {
     public Guid UserId { get; init; }
     public string Email { get; init; } = "";
+    public string FullName { get; init; } = "";
 
-    public static AccountConfirmed For(Guid userId, string email, DateTime occurredOn) =>
-        new() { EventId = DeterministicId(userId, email), OccurredOn = occurredOn, UserId = userId, Email = email };
+    public static AccountConfirmed For(Guid userId, string email, string fullName, DateTime occurredOn) =>
+        new()
+        {
+            EventId = DeterministicId(userId, email),
+            OccurredOn = occurredOn,
+            UserId = userId,
+            Email = email,
+            FullName = fullName,
+        };
 
     private static Guid DeterministicId(Guid userId, string email)
     {

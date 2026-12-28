@@ -8,7 +8,7 @@ public sealed class ConfirmedAccountReader(ISqlUnitOfWork uow) : IConfirmedAccou
         Guid afterUserId, int limit, CancellationToken ct = default)
     {
         var rows = await uow.Connection.QueryAsync<ConfirmedAccount>(
-            @"SELECT Id AS UserId, Email
+            @"SELECT Id AS UserId, Email, FullName
               FROM Users
               WHERE IsEmailConfirmed AND Id > @After
               ORDER BY Id

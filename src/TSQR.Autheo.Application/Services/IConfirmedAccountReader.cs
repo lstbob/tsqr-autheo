@@ -1,6 +1,6 @@
 namespace TSQR.Autheo.Application.Services;
 
-public record ConfirmedAccount(Guid UserId, string Email);
+public record ConfirmedAccount(Guid UserId, string Email, string FullName);
 
 public interface IConfirmedAccountReader
 {

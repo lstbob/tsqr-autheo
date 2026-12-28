@@ -32,7 +32,7 @@ public sealed class PublishAccountConfirmedForExistingUsersHandler(
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
             foreach (var account in batch)
-                await bus.PublishAsync(AccountConfirmed.For(account.UserId, account.Email, now), ct);
+                await bus.PublishAsync(AccountConfirmed.For(account.UserId, account.Email, account.FullName, now), ct);
             await uow.SaveChangesAsync(ct);
 
             total += batch.Count;

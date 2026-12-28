@@ -49,7 +49,7 @@ public sealed class ResetPasswordHandler(
         await userRepo.UpdateAsync(user, ct);
         if (!wasConfirmed)
             await bus.PublishAsync(
-                AccountConfirmed.For(user.Id.Value, user.Email, timeProvider.GetUtcNow().UtcDateTime), ct);
+                AccountConfirmed.For(user.Id.Value, user.Email, user.FullName, timeProvider.GetUtcNow().UtcDateTime), ct);
         await refreshRepo.RevokeAllForUserAsync(user.Id, command.ClientIp ?? "unknown", ct);
 
         resetToken.MarkAsUsed();

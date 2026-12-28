@@ -214,7 +214,7 @@ table is created by `tsqr-deploy/migrations/tsqr_autheo`.
 ### AccountConfirmed
 
 autheo publishes `AccountConfirmed` (routing key and event name `AccountConfirmed`,
-payload `UserId`, `Email`) when a user sets the first password with the
+payload `UserId`, `Email`, `FullName`) when a user sets the first password with the
 registration link. The outbox row is written in the transaction of the password;
 a password reset by an already confirmed user publishes nothing. `Email` is
 trimmed and lower-case. The `EventId` is derived from the user id and the email,

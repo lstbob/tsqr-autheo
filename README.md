@@ -74,7 +74,7 @@ Environment variables:
 
 ## AccountConfirmed
 
-Setting the first password publishes `AccountConfirmed` (user id and email) through the outbox.
+Setting the first password publishes `AccountConfirmed` (user id, email and full name) through the outbox.
 To send it for the existing users, start with `AccountConfirmedBackfill__Enabled=true`, wait for
 the log line and for the outbox to drain, then remove the flag. Run
 `scripts/compare-confirmed-emails.sh` (needs `AUTHEO_DATABASE_URL` and `IDENTITY_DATABASE_URL`);

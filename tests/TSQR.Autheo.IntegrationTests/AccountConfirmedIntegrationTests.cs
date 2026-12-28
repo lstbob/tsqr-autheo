@@ -82,7 +82,7 @@ public sealed class AccountConfirmedIntegrationTests(AutheoFixture fixture)
             database, "SELECT COUNT(*) FROM OutboxMessages WHERE EventType = 'AccountConfirmed'"));
         Assert.Equal(1, await ScalarAsync<long>(
             database,
-            "SELECT COUNT(*) FROM OutboxMessages WHERE EventType = 'AccountConfirmed' AND Payload::text ILIKE '%backfill-a@integration.test%'"));
+            "SELECT COUNT(*) FROM OutboxMessages WHERE EventType = 'AccountConfirmed' AND Payload::text ILIKE '%backfill-a@integration.test%' AND Payload::jsonb->>'fullName' = 'Backfill User'"));
     }
 
     [Fact]
