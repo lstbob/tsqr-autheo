@@ -373,13 +373,11 @@ public class UserProfileEventsTests
     [Fact]
     public async Task The_change_the_inbox_row_and_the_outbox_row_commit_together()
     {
-        var uow = new FakeUnitOfWork();
         Seed("grace@example.org", "Grace", 1, 1);
 
         await EmailChanged(_ada.Id.Value, "grace@example.org", 2);
         await NameChanged(_ada.Id.Value, "Ada K", 2);
 
-        Assert.Equal(0, uow.SaveCount);
         Assert.Single(_bus.Published);
         foreach (var type in new[] { typeof(UserEmailChangedHandler), typeof(UserNameChangedHandler) })
         {
@@ -387,12 +385,6 @@ public class UserProfileEventsTests
             Assert.DoesNotContain("IUnitOfWork", parameters);
             Assert.DoesNotContain("IInboxStore", parameters);
         }
-    }
-
-    [Fact]
-    public async Task Handlers_never_commit_the_unit_of_work()
-    {
-        await The_change_the_inbox_row_and_the_outbox_row_commit_together();
     }
 
     [Fact]

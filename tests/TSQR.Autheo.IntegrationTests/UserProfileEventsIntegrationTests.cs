@@ -59,8 +59,12 @@ public sealed class UserProfileEventsIntegrationTests(AutheoFixture fixture)
         var payload = await fixture.ScalarAsync<string>(
             "SELECT Payload::text FROM OutboxMessages WHERE EventType = 'UserEmailChangeRejected' AND Payload::text ILIKE '%' || @Id || '%'",
             ("Id", a.Id.ToString()));
-        Assert.Contains(b.Email, payload, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("1", payload);
+        using var json = System.Text.Json.JsonDocument.Parse(payload);
+        var fields = json.RootElement.EnumerateObject()
+            .ToDictionary(f => f.Name, f => f.Value, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(a.Id, fields["UserId"].GetGuid());
+        Assert.Equal(b.Email, fields["RejectedEmail"].GetString());
+        Assert.Equal(1, fields["EmailVersion"].GetInt32());
     }
 
     [Fact]
