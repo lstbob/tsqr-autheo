@@ -73,8 +73,11 @@ public class BrokerRegistrationTests
         Assert.Contains(registrations.Descriptors, FromBroker);
         Assert.Equal(1, HandlersOf<MemberJoinedCommunity>(registrations));
         Assert.Equal(1, HandlersOf<MemberLeftCommunity>(registrations));
-        Assert.Single(registrations.Descriptors, d =>
+        Assert.Contains(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService) && d.ImplementationFactory is not null);
+        Assert.DoesNotContain(registrations.Descriptors, d =>
+            d.ServiceType == typeof(IHostedService)
+            && d.ImplementationType?.Assembly.GetName().Name == BrokerAssembly);
         Assert.DoesNotContain(registrations.Descriptors, d =>
             d.ServiceType == typeof(IHostedService)
             && d.ImplementationType?.Name == "IntegrationEventConsumerService");
