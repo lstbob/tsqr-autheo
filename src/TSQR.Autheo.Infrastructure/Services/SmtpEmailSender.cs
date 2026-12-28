@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Mail;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.Infrastructure.Options;
 
@@ -11,9 +12,11 @@ namespace TSQR.Autheo.Infrastructure.Services;
 /// configured. The raw token is contained only in the password link.
 /// </summary>
 public sealed class SmtpEmailSender(
-    EmailOptions options,
+    IOptions<EmailOptions> options,
     ILogger<SmtpEmailSender> logger) : IEmailSender
 {
+    private readonly EmailOptions _options = options.Value;
+
     public Task SendPasswordResetAsync(
         string email,
         string token,
@@ -75,22 +78,22 @@ public sealed class SmtpEmailSender(
     {
         using var message = new MailMessage
         {
-            From = new MailAddress(options.FromAddress, options.FromName),
+            From = new MailAddress(_options.FromAddress, _options.FromName),
             Subject = subject,
             Body = body,
             IsBodyHtml = false,
         };
         message.To.Add(email);
 
-        using var client = new SmtpClient(options.SmtpHost, options.SmtpPort)
+        using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
         {
-            EnableSsl = options.SmtpUseSsl,
+            EnableSsl = _options.SmtpUseSsl,
         };
 
-        if (!string.IsNullOrWhiteSpace(options.SmtpUserName))
+        if (!string.IsNullOrWhiteSpace(_options.SmtpUserName))
         {
             client.Credentials = new NetworkCredential(
-                options.SmtpUserName, options.SmtpPassword);
+                _options.SmtpUserName, _options.SmtpPassword);
         }
 
         try
@@ -112,10 +115,10 @@ public sealed class SmtpEmailSender(
 
     private string BuildResetUrl(string token)
     {
-        if (string.IsNullOrWhiteSpace(options.PasswordResetUrl))
+        if (string.IsNullOrWhiteSpace(_options.PasswordResetUrl))
             return token;
 
-        var separator = options.PasswordResetUrl.Contains('?') ? '&' : '?';
-        return $"{options.PasswordResetUrl}{separator}token={Uri.EscapeDataString(token)}";
+        var separator = _options.PasswordResetUrl.Contains('?') ? '&' : '?';
+        return $"{_options.PasswordResetUrl}{separator}token={Uri.EscapeDataString(token)}";
     }
 }

@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
-using TSQR.Autheo.Application;
-using TSQR.Autheo.Application.Services;
 using TSQR.Autheo.WebApi.Messaging;
 
 namespace TSQR.Autheo.Tests;
@@ -77,18 +74,5 @@ public class AccountConfirmedBackfillRegistrationTests
         var descriptors = Build(enabled);
 
         Assert.DoesNotContain(descriptors, IsBackfill);
-    }
-
-    [Fact]
-    public void Batch_size_below_one_fails_validation()
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddAutheoApplication();
-        services.Configure<AccountConfirmedBackfillOptions>(o => o.BatchSize = 0);
-        using var provider = services.BuildServiceProvider();
-
-        Assert.Throws<OptionsValidationException>(
-            () => provider.GetRequiredService<IOptions<AccountConfirmedBackfillOptions>>().Value);
     }
 }

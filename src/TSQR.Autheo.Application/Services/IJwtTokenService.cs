@@ -11,6 +11,7 @@ namespace TSQR.Autheo.Application.Services;
 
 public sealed class JwtOptions
 {
+    public const string SectionName = "Jwt";
     public const string DefaultKeyId = "tsqr-autheo-v1";
     public const string DefaultUserAudience = "tsqr-gateway";
     public const string DefaultServiceAudiences =

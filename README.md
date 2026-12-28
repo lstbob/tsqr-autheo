@@ -64,11 +64,13 @@ Environment variables:
 | `RateLimiting__Register__WindowSeconds` | Register window length in seconds (default `3600`), must be greater than 0 |
 | `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
 | `ServiceCredentials__Identity` | Credential of identity. It opens `/change-email`, and `/internal/auth/exchange` for autheo's own audience only. It must differ from the gateway credential, or autheo does not start |
+| `Identity__UseRoleGrants` | Reads the role grants from identity when `true` (default `false`) |
+| `Identity__BaseUrl` | Base URL of identity. Must be an absolute HTTP or HTTPS URL when `Identity__UseRoleGrants` is `true`, or autheo does not start |
 | `Identity__InternalApiKey` | Key that autheo sends to identity for role grants. Used only when `Identity__UseRoleGrants` is `true` |
 | `Email__PasswordResetUrl` | Base URL used in the password-reset link and the registration link (e.g. `http://localhost:3000/reset-password`) |
-| `Email__LogResetToken` | Local-dev only: log the password-reset and registration links when no SMTP server is configured. Never enable in production |
+| `Email__LogResetToken` | Local-dev only: log the password-reset and registration links when no SMTP server is configured. Autheo does not start in Production when it is `true` |
 | `Email__SmtpHost` | SMTP host; when set, messages are delivered by email instead of the local logger. Without it, nobody can finish a registration |
-| `Email__SmtpPort` / `Email__SmtpUseSsl` | SMTP port (default `587`) and TLS toggle |
+| `Email__SmtpPort` / `Email__SmtpUseSsl` | SMTP port (default `587`, from 1 to 65535) and TLS toggle |
 | `Email__SmtpUserName` / `Email__SmtpPassword` | Optional SMTP credentials |
 | `Email__FromAddress` / `Email__FromName` | Optional sender identity |
 
