@@ -16,6 +16,33 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
     private Task<long> Accounts(Guid userId) =>
         fixture.ScalarAsync<long>("SELECT COUNT(*) FROM Users WHERE Id = @Id", ("Id", userId));
 
+    private static async Task WaitForSettledFailuresAsync(CapturingEmailSender sender)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (sender.FailedAttempts < 1)
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("The delivery never reached the sender.");
+            await Task.Delay(100);
+        }
+
+        var last = -1;
+        var stableSince = DateTime.UtcNow;
+        while (DateTime.UtcNow - stableSince < TimeSpan.FromSeconds(3))
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("The failed delivery kept coming back.");
+            var now = sender.FailedAttempts;
+            if (now != last)
+            {
+                last = now;
+                stableSince = DateTime.UtcNow;
+            }
+
+            await Task.Delay(100);
+        }
+    }
+
     private static string NewEmail() => TestAccounts.NewEmail();
 
     [Fact]
@@ -53,7 +80,7 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
         try
         {
             await PublishAsync(Factory, registered);
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await WaitForSettledFailuresAsync(Factory.EmailSender);
 
             Assert.Equal(0, await Accounts(userId));
             Assert.Equal(0, await Count("PasswordResetTokens", userId));

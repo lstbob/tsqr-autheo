@@ -258,6 +258,20 @@ public class UserRegisteredTests
     [Fact]
     public async Task Logs_and_events_hold_no_personal_data_no_password_and_no_token()
     {
+        await HandleDefault(TimeSpan.FromHours(1));
+
+        var token = Assert.Single(_sender.RegistrationLinks).Token;
+        Assert.Contains(_u1.ToString(), _log.All);
+        AssertNoPersonalData(_log.All);
+        Assert.DoesNotContain("dummy", _log.All, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(token, _log.All);
+        Assert.DoesNotContain(PasswordResetTokenSecret.Hash(token), _log.All);
+        Assert.DoesNotContain(Assert.Single(_users.Users).PasswordHash, _log.All);
+    }
+
+    [Fact]
+    public async Task Logs_hold_no_personal_data_no_password_and_no_token_when_the_send_fails()
+    {
         _sender.SendException = new InvalidOperationException("smtp down");
 
         await Assert.ThrowsAnyAsync<Exception>(() => HandleDefault(TimeSpan.FromHours(1)));
@@ -265,9 +279,7 @@ public class UserRegisteredTests
         AssertNoPersonalData(_log.All);
         Assert.DoesNotContain("dummy", _log.All, StringComparison.OrdinalIgnoreCase);
         foreach (var token in _tokens.Tokens)
-        {
             Assert.DoesNotContain(token.TokenHash, _log.All);
-        }
     }
 
     [Theory]
