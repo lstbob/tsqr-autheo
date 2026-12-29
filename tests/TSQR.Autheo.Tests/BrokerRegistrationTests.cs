@@ -89,6 +89,22 @@ public class BrokerRegistrationTests
             && d.ImplementationType == typeof(MemberLeftCommunityHandler));
     }
 
+    [Fact]
+    public void The_consumer_has_a_handler_for_UserRegistered_only_with_a_broker_host()
+    {
+        var withHost = Build("broker.test");
+
+        Assert.Equal(1, HandlersOf<UserRegistered>(withHost));
+        Assert.Contains(withHost.Descriptors, d =>
+            d.ServiceType == typeof(IIntegrationEventHandler<UserRegistered>)
+            && d.ImplementationType == typeof(UserRegisteredHandler));
+
+        var withoutHost = Build("");
+
+        Assert.Equal(0, HandlersOf<UserRegistered>(withoutHost));
+        Assert.DoesNotContain(withoutHost.Descriptors, FromBroker);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

@@ -118,6 +118,7 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["RabbitMq:Host"]))
     builder.Services.AddIntegrationEventHandler<MemberLeftCommunity, MemberLeftCommunityHandler>();
     builder.Services.AddIntegrationEventHandler<UserEmailChanged, UserEmailChangedHandler>();
     builder.Services.AddIntegrationEventHandler<UserNameChanged, UserNameChangedHandler>();
+    builder.Services.AddIntegrationEventHandler<UserRegistered, UserRegisteredHandler>();
     builder.Services.AddScoped<IInboxUnitOfWork, SqlInboxUnitOfWork>();
     builder.Services.AddTsqrRabbitMqTransport(builder.Configuration);
     builder.Services.MakeConsumerStartResilient();

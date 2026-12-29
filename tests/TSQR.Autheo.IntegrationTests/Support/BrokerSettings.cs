@@ -9,6 +9,16 @@ public sealed record BrokerSettings(string Host, int Port, string User, string P
     public const string ExchangeName = "tsqr.integration-events";
     public const string QueueName = "tsqr-autheo.integration-events";
 
+    public const string DeadLetterQueueName = QueueName + ".dlq";
+
+    public async Task<uint> DeadLetterCountAsync()
+    {
+        await using var connection = await CreateFactory().CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        var queue = await channel.QueueDeclarePassiveAsync(DeadLetterQueueName);
+        return queue.MessageCount;
+    }
+
     private ConnectionFactory CreateFactory() => new()
     {
         HostName = Host,
