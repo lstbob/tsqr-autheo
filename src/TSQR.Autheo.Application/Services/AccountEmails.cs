@@ -31,11 +31,19 @@ public sealed class AccountEmails(
     /// <summary>
     /// Stores and sends the registration link without committing and without
     /// hiding a send failure, so the caller's transaction rolls back and the broker delivers again.
+    /// The thrown exception carries no sender detail, because the sender's message can hold the address.
     /// </summary>
     public async Task SendRegistrationLinkInTransactionAsync(User user, CancellationToken ct = default)
     {
         var (token, link) = await StoreLinkAsync(user, user.RegistrationExpiresAt, ct);
-        await emailSender.SendRegistrationLinkAsync(user.Email, token, link.ExpiresAt, ct);
+        try
+        {
+            await emailSender.SendRegistrationLinkAsync(user.Email, token, link.ExpiresAt, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("The registration link could not be sent.");
+        }
     }
 
     private async Task<(string Token, PasswordResetToken Link)> StoreLinkAsync(
