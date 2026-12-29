@@ -211,6 +211,20 @@ the transaction of that command. The outbox publisher sends them to the exchange
 count of a message that fails. It runs only when `RabbitMq:Host` is set; the
 table is created by `tsqr-deploy/migrations/tsqr_autheo`.
 
+### UserRegistered
+
+autheo consumes `UserRegistered` from identity (payload `UserId`, `Email`, `FullName`;
+no password). It creates an unconfirmed Regular account with the `UserId` of the event
+and no usable password, and sends the registration link. The account and the link
+expire 24 hours after the `OccurredOn` time of the event, not after the handling.
+An event that is 24 hours old or older creates nothing. An existing account with the
+`UserId`, or a confirmed or unexpired account with the email, also creates nothing.
+An expired, unconfirmed registration with the email is replaced. The logs show the
+`UserId` only. If the email cannot be sent, the handler throws, the account, the link
+and the inbox row roll back, and the broker delivers again until the delivery limit and
+then moves the event to the dead-letter queue. `POST /api/auth/register` stays until
+tsqr-autheo issue 139.
+
 ### AccountConfirmed
 
 autheo publishes `AccountConfirmed` (routing key and event name `AccountConfirmed`,

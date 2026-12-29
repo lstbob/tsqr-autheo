@@ -50,12 +50,24 @@ public static class MembershipEvents
             NameVersion = version,
         };
 
+    public static UserRegistered Registered(
+        Guid userId, string email, string name = "Ada Lovelace", DateTime? occurredOn = null, Guid? eventId = null) =>
+        new()
+        {
+            EventId = eventId ?? Guid.NewGuid(),
+            OccurredOn = occurredOn ?? DateTime.UtcNow.AddHours(-1),
+            UserId = userId,
+            Email = email,
+            FullName = name,
+        };
+
     public static string NameOf(IntegrationEvent integrationEvent) => integrationEvent switch
     {
         MemberJoinedCommunity => "MemberJoinedCommunity",
         MemberLeftCommunity => "MemberLeftCommunity",
         UserEmailChanged => "UserEmailChanged",
         UserNameChanged => "UserNameChanged",
+        UserRegistered => "UserRegistered",
         _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent)),
     };
 

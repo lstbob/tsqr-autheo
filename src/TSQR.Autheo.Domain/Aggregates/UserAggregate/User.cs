@@ -30,14 +30,15 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     /// Creates an unconfirmed Regular user without a usable password. The user
     /// sets the first password with the link in the registration email.
     /// </summary>
-    public static Result<User> Register(UserId id, string email, string fullName) =>
+    public static Result<User> Register(UserId id, string email, string fullName, DateTime? createdAt = null) =>
         Create(
             id,
             (email ?? "").Trim().ToLowerInvariant(),
             UnusablePasswordHash,
             (fullName ?? "").Trim(),
             RoleName.Regular,
-            isEmailConfirmed: false);
+            isEmailConfirmed: false,
+            createdAt: createdAt);
 
     public static Result<User> Create(
         UserId id,
