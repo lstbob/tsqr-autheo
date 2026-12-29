@@ -16,9 +16,10 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
     private Task<long> Accounts(Guid userId) =>
         fixture.ScalarAsync<long>("SELECT COUNT(*) FROM Users WHERE Id = @Id", ("Id", userId));
 
-    private static async Task WaitForSettledFailuresAsync(CapturingEmailSender sender)
+    private static async Task WaitForDeadLetterAsync(
+        BrokerSettings broker, CapturingEmailSender sender, uint deadLettersBefore)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(90);
         while (sender.FailedAttempts < 1)
         {
             if (DateTime.UtcNow > deadline)
@@ -26,20 +27,11 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
             await Task.Delay(100);
         }
 
-        var last = -1;
-        var stableSince = DateTime.UtcNow;
-        while (DateTime.UtcNow - stableSince < TimeSpan.FromSeconds(3))
+        while (await broker.DeadLetterCountAsync() <= deadLettersBefore)
         {
             if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The failed delivery kept coming back.");
-            var now = sender.FailedAttempts;
-            if (now != last)
-            {
-                last = now;
-                stableSince = DateTime.UtcNow;
-            }
-
-            await Task.Delay(100);
+                throw new TimeoutException("The failed delivery never reached the dead-letter queue.");
+            await Task.Delay(200);
         }
     }
 
@@ -79,8 +71,9 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
         Factory.EmailSender.SendException = new InvalidOperationException("smtp down");
         try
         {
+            var deadLettersBefore = await fixture.Broker.DeadLetterCountAsync();
             await PublishAsync(Factory, registered);
-            await WaitForSettledFailuresAsync(Factory.EmailSender);
+            await WaitForDeadLetterAsync(fixture.Broker, Factory.EmailSender, deadLettersBefore);
 
             Assert.Equal(0, await Accounts(userId));
             Assert.Equal(0, await Count("PasswordResetTokens", userId));
