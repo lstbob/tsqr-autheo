@@ -14,7 +14,6 @@ public record RevokeRequest([Required] string RefreshToken);
 
 public record ChangePasswordRequest([Required] string CurrentPassword, [Required, MinLength(6)] string NewPassword);
 
-public record ChangeEmailRequest([Required, EmailAddress] string NewEmail);
 
 public record ForgotPasswordRequest([Required, EmailAddress] string Email);
 

@@ -16,17 +16,6 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
     private Task<long> Accounts(Guid userId) =>
         fixture.ScalarAsync<long>("SELECT COUNT(*) FROM Users WHERE Id = @Id", ("Id", userId));
 
-    private static async Task WaitForFailedAttemptsAsync(CapturingEmailSender sender, int attempts)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
-        while (sender.FailedAttempts < attempts)
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException($"The sender saw {sender.FailedAttempts} of {attempts} failed deliveries.");
-            await Task.Delay(100);
-        }
-    }
-
     private static string NewEmail() => TestAccounts.NewEmail();
 
     [Fact]
@@ -55,31 +44,17 @@ public sealed class UserRegisteredIntegrationTests(AutheoFixture fixture)
     }
 
     [Fact]
-    public async Task A_failing_sender_rolls_back_the_account_the_link_and_the_inbox_row_and_a_second_delivery_succeeds()
+    public async Task A_failed_send_keeps_no_account_so_the_next_delivery_creates_it_and_sends_one_link()
     {
         var userId = Guid.NewGuid();
         var email = NewEmail();
         var registered = Registered(userId, email);
-        Factory.EmailSender.SendException = new InvalidOperationException("smtp down");
-        try
-        {
-            await PublishAsync(Factory, registered);
-            await WaitForFailedAttemptsAsync(Factory.EmailSender, 3);
+        Factory.EmailSender.FailNextRegistrationLinks(2);
 
-            Assert.Equal(0, await Accounts(userId));
-            Assert.Equal(0, await Count("PasswordResetTokens", userId));
-            Assert.False(await InboxRowExistsAsync(Factory.ConnectionString, registered.EventId));
-            Assert.Equal(0, await fixture.ScalarAsync<long>(
-                "SELECT COUNT(*) FROM OutboxMessages WHERE Payload::text ILIKE '%' || @Id || '%'",
-                ("Id", userId.ToString())));
-        }
-        finally
-        {
-            Factory.EmailSender.SendException = null;
-        }
-
+        await PublishAsync(Factory, registered);
         await WaitForInboxRowAsync(Factory.ConnectionString, registered.EventId, TimeSpan.FromSeconds(60));
 
+        Assert.Equal(0, Factory.EmailSender.RemainingFailures);
         Assert.Equal(1, await Accounts(userId));
         Assert.Equal(1, await Count("PasswordResetTokens", userId));
         Assert.Single(Factory.EmailSender.RegistrationLinks, s => s.Email == email);

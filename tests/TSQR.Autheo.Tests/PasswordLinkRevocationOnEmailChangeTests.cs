@@ -52,12 +52,7 @@ public class PasswordLinkRevocationOnEmailChangeTests
         return (user.IsEmailConfirmed ? _sender.Sent : _sender.RegistrationLinks).Last().Token;
     }
 
-    private ChangeEmailHandler ChangeHandler() => new(_users, _tokens, _uow);
-
     private UserEmailChangedHandler EventHandler() => new(_users, _tokens, _bus, _time, _log);
-
-    private Task<TSQR.Common.Results.Result> ChangeEmail(Guid userId, string email) =>
-        ChangeHandler().ExecuteAsync(new ChangeEmailCommand(userId, email));
 
     private Task EmailChanged(Guid userId, string email, int version) =>
         EventHandler().HandleAsync(
@@ -96,63 +91,15 @@ public class PasswordLinkRevocationOnEmailChangeTests
     }
 
     [Fact]
-    public async Task A_change_email_command_cancels_the_open_link()
-    {
-        var result = await ChangeEmail(_ada.Id.Value, "ada.new@example.org");
-
-        Assert.True(result.IsSuccess);
-        await AssertCancelledAndRefused(_adaLink);
-    }
-
-    [Fact]
-    public async Task A_change_email_command_cancels_the_links_of_that_user_only()
+    public async Task A_UserEmailChanged_event_cancels_the_links_of_that_user_only()
     {
         var grace = Seed("grace@example.org", "Grace Hopper");
         var graceLink = await RequestLinkAsync(grace);
 
-        await ChangeEmail(_ada.Id.Value, "ada.new@example.org");
+        await EmailChanged(_ada.Id.Value, "ada.new@example.org", 2);
 
         Assert.True(LinkOf(_adaLink).IsUsed);
         AssertStillValid(graceLink);
-    }
-
-    [Theory]
-    [InlineData("ada@example.org")]
-    [InlineData(" ADA@Example.org ")]
-    public async Task A_change_email_command_with_the_same_address_cancels_no_link(string email)
-    {
-        await ChangeEmail(_ada.Id.Value, email);
-
-        AssertStillValid(_adaLink);
-    }
-
-    [Fact]
-    public async Task A_change_email_command_with_an_invalid_email_cancels_no_link()
-    {
-        var result = await ChangeEmail(_ada.Id.Value, "not-an-email");
-
-        Assert.IsType<ValidationError>(result.Error);
-        AssertStillValid(_adaLink);
-    }
-
-    [Fact]
-    public async Task A_change_email_command_for_an_unknown_user_cancels_no_link()
-    {
-        var result = await ChangeEmail(Guid.NewGuid(), "ada.new@example.org");
-
-        Assert.IsType<NotFoundError>(result.Error);
-        AssertStillValid(_adaLink);
-    }
-
-    [Fact]
-    public async Task A_change_email_command_to_an_address_of_another_user_cancels_no_link()
-    {
-        Seed("grace@example.org", "Grace Hopper");
-
-        var result = await ChangeEmail(_ada.Id.Value, "grace@example.org");
-
-        Assert.IsType<ValidationError>(result.Error);
-        AssertStillValid(_adaLink);
     }
 
     [Fact]

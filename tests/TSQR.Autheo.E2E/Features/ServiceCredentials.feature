@@ -1,6 +1,6 @@
 @e2e
 Feature: Service credentials
-  Only the gateway and identity can call the internal endpoints of autheo, each with its own credential.
+  Only the gateway can call the internal endpoint of autheo.
 
   @api
   Scenario: The gateway does not expose the token exchange
