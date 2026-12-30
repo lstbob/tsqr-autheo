@@ -299,24 +299,23 @@ public class UserRegisteredTests
     }
 
     [Fact]
-    public async Task The_http_registration_still_creates_an_account_and_sends_the_link()
+    public async Task A_UserRegistered_event_creates_the_account_and_sends_the_link()
     {
-        var handler = new RegisterHandler(_users, new AccountEmails(_tokens, _sender, _uow));
+        await HandleDefault(TimeSpan.FromHours(1));
 
-        var result = await handler.ExecuteAsync(new RegisterCommand("ada@example.org", "Ada Lovelace"));
-
-        Assert.True(result.IsSuccess);
         var user = Assert.Single(_users.Users);
         Assert.Equal(Email, user.Email);
         Assert.False(user.IsEmailConfirmed);
         Assert.Equal(RoleName.Regular, user.Role);
-        Assert.Equal(user.CreatedAt.AddHours(24), Assert.Single(_sender.RegistrationLinks).ExpiresAt);
-        Assert.Equal(1, _uow.SaveCount);
+        var sent = Assert.Single(_sender.RegistrationLinks);
+        Assert.Equal(Email, sent.Email);
+        Assert.Equal(user.CreatedAt.AddHours(24), sent.ExpiresAt);
     }
 
     [Fact]
     public async Task The_link_of_the_event_sets_the_first_password()
     {
+        _time.Advance(DateTime.UtcNow - Now);
         await HandleDefault(TimeSpan.FromHours(1));
         var token = Assert.Single(_sender.RegistrationLinks).Token;
         var reset = new ResetPasswordHandler(
@@ -324,7 +323,7 @@ public class UserRegisteredTests
             new FakeCrossDomainEventBus(), _time);
 
         var result = await reset.ExecuteAsync(new ResetPasswordCommand(token, "dummy-Passw0rd1!"));
-
+        Assert.True(result.IsSuccess);
         Assert.True(result.IsSuccess);
         Assert.True(_users.Users.Single(u => u.Id.Value == _u1).IsEmailConfirmed);
         var login = await NewLogin().ExecuteAsync(new LoginCommand(Email, "dummy-Passw0rd1!", "127.0.0.1"));

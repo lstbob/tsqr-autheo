@@ -27,14 +27,6 @@ public sealed class RateLimitPolicyTests
     }
 
     [Fact]
-    public void RegisterPolicy_AllowsFiveRequestsPerWindow()
-    {
-        using var limiter = CreateLimiter(c => AuthRateLimitPolicies.RegisterPartition(c, new RateLimitingOptions().Register));
-
-        AssertPermitLimit(limiter, expectedPermits: 5);
-    }
-
-    [Fact]
     public void Policies_PartitionByClientIp()
     {
         var first = new DefaultHttpContext();
@@ -49,7 +41,6 @@ public sealed class RateLimitPolicyTests
     }
 
     [Theory]
-    [InlineData(nameof(AuthController.Register), AuthRateLimitPolicies.Register)]
     [InlineData(nameof(AuthController.Login), AuthRateLimitPolicies.Login)]
     [InlineData(nameof(AuthController.ForgotPassword), AuthRateLimitPolicies.ForgotPassword)]
     public void AuthActions_HaveExpectedRateLimitPolicy(string methodName, string expectedPolicy)

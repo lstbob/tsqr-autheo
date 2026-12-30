@@ -157,6 +157,10 @@ public sealed class AuthSteps(ScenarioState state)
     public async Task WhenIOpenThePasswordLinkInTheEmail() =>
         state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, Registration.LinkSubject);
 
+    [Then("the password link is found")]
+    public void ThenThePasswordLinkIsFound() =>
+        Assert.False(string.IsNullOrEmpty(state.ResetToken), "No password link was found in the email.");
+
     [When("I open the reset link in the email")]
     public async Task WhenIOpenTheResetLinkInTheEmail() =>
         state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, "Reset your TownsSquare password");

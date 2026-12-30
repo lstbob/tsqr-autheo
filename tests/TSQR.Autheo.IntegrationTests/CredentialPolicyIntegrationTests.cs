@@ -99,9 +99,8 @@ public sealed class CredentialPolicyIntegrationTests(AutheoFixture fixture)
     public async Task First_password_with_eleven_characters_returns_400_and_keeps_the_link()
     {
         using var client = fixture.CreateClient();
-        var email = TestAccounts.NewEmail();
-        (await TestAccounts.RegisterRawAsync(client, email)).EnsureSuccessStatusCode();
-        var link = fixture.Factory.EmailSender.RegistrationLinks.Single(s => s.Email == email);
+        var (_, email, token) = await fixture.CreateUnconfirmedAccountAsync();
+        var link = new { Token = token };
 
         var response = await TestAccounts.SetPasswordRawAsync(client, link.Token, "Abcdefgh-12");
 

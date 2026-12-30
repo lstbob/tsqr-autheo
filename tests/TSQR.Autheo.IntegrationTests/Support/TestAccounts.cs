@@ -14,9 +14,6 @@ public static class TestAccounts
 
     public static string NewEmail() => $"{Guid.NewGuid():N}@integration.test";
 
-    public static Task<HttpResponseMessage> RegisterRawAsync(HttpClient client, string email) =>
-        client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, "Integration User"));
-
     public static Task<HttpResponseMessage> SetPasswordRawAsync(HttpClient client, string token, string password) =>
         client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(token, password));
 

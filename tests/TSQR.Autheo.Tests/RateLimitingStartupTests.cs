@@ -13,8 +13,6 @@ public class RateLimitingStartupTests
     [InlineData("RateLimiting:Login:WindowSeconds", "0")]
     [InlineData("RateLimiting:ForgotPassword:PermitLimit", "0")]
     [InlineData("RateLimiting:ForgotPassword:WindowSeconds", "0")]
-    [InlineData("RateLimiting:Register:PermitLimit", "0")]
-    [InlineData("RateLimiting:Register:WindowSeconds", "-1")]
     public void Host_DoesNotStart_WhenRateLimitValueIsNotPositive(string key, string value)
     {
         using var factory = CreateFactory((key, value));
@@ -42,9 +40,7 @@ public class RateLimitingStartupTests
             ("RateLimiting:Login:PermitLimit", "50"),
             ("RateLimiting:Login:WindowSeconds", "30"),
             ("RateLimiting:ForgotPassword:PermitLimit", "20"),
-            ("RateLimiting:ForgotPassword:WindowSeconds", "10"),
-            ("RateLimiting:Register:PermitLimit", "100"),
-            ("RateLimiting:Register:WindowSeconds", "600"));
+            ("RateLimiting:ForgotPassword:WindowSeconds", "10"));
 
         using var client = factory.CreateClient();
 
