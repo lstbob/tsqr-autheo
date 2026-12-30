@@ -59,21 +59,6 @@ public sealed class SmtpEmailSender(
             "Registration",
             ct);
 
-    public Task SendAccountExistsAsync(string email, CancellationToken ct = default) =>
-        SendAsync(
-            email,
-            "You already have a TownsSquare account",
-            """
-            Someone tried to register a TownsSquare account with this email address,
-            but it already has an account.
-
-            If it was you, sign in with your password. If you forgot the password,
-            choose "Forgot it?" on the sign-in page. If it was not you, you can
-            ignore this message.
-            """,
-            "Account exists",
-            ct);
-
     private async Task SendAsync(string email, string subject, string body, string kind, CancellationToken ct)
     {
         using var message = new MailMessage

@@ -32,9 +32,8 @@ public sealed class AccountConfirmedIntegrationTests(AutheoFixture fixture)
     public async Task Rolled_back_first_password_leaves_no_AccountConfirmed_row()
     {
         using var client = fixture.CreateClient();
-        var email = TestAccounts.NewEmail();
-        (await TestAccounts.RegisterRawAsync(client, email)).EnsureSuccessStatusCode();
-        var link = fixture.Factory.EmailSender.RegistrationLinks.Single(s => s.Email == email);
+        var (_, email, token) = await fixture.CreateUnconfirmedAccountAsync();
+        var link = new { Token = token };
         var userId = await fixture.ScalarAsync<Guid>("SELECT Id FROM Users WHERE Email = @Email", ("Email", email));
 
         fixture.Factory.StaleRow.TargetUserId = userId;

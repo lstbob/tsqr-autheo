@@ -1,26 +1,19 @@
 Feature: Autheo account flows against a real database
 
   @api @REQ-5
-  Scenario: Registration stores an unconfirmed regular user
+  Scenario: A UserRegistered event stores an unconfirmed regular user
     Given an email address that nobody uses
-    When a person registers with that email address
+    When autheo handles a UserRegistered event for that email address
     Then the Users table has an unconfirmed row for that email address with role Regular
     And the user cannot log in
 
   @api
   Scenario: The link in the registration email sets the first password
-    Given a person who registered
+    Given an account created from a UserRegistered event
     When the person sends the link token and a password
     Then the email address is confirmed
     And the stored password is a hash and not the clear password
     And the user can log in with the password
-
-  @api
-  Scenario: An unconfirmed registration holds the address for 24 hours
-    Given a person who registered 25 hours ago and did not open the link
-    When another person registers with that email address
-    Then the Users table has a new row for that email address
-    And the old link does not work
 
   @api @REQ-6
   Scenario: Login stores a refresh token

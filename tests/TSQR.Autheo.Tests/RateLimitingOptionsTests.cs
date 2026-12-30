@@ -31,20 +31,9 @@ public sealed class RateLimitingOptionsTests
         AssertLimiter(Limiter(c => AuthRateLimitPolicies.ForgotPasswordPartition(c, options.ForgotPassword), "203.0.113.10"), 3);
     }
 
-    [Fact]
-    public void Register_limit_defaults_to_5_per_3600_seconds()
-    {
-        var options = Bind();
-
-        Assert.Equal(5, options.Register.PermitLimit);
-        Assert.Equal(3600, options.Register.WindowSeconds);
-        AssertLimiter(Limiter(c => AuthRateLimitPolicies.RegisterPartition(c, options.Register), "203.0.113.10"), 5);
-    }
-
     [Theory]
     [InlineData("Login", 50, 30)]
     [InlineData("ForgotPassword", 20, 10)]
-    [InlineData("Register", 100, 600)]
     public void Configured_values_replace_the_defaults(string policy, int limit, int window)
     {
         var options = Bind(
@@ -55,10 +44,8 @@ public sealed class RateLimitingOptionsTests
         {
             "Login" => (options.Login.PermitLimit, options.Login.WindowSeconds,
                 (Func<HttpContext, RateLimitPartition<string>>)(c => AuthRateLimitPolicies.LoginPartition(c, options.Login))),
-            "ForgotPassword" => (options.ForgotPassword.PermitLimit, options.ForgotPassword.WindowSeconds,
+            _ => (options.ForgotPassword.PermitLimit, options.ForgotPassword.WindowSeconds,
                 c => AuthRateLimitPolicies.ForgotPasswordPartition(c, options.ForgotPassword)),
-            _ => (options.Register.PermitLimit, options.Register.WindowSeconds,
-                c => AuthRateLimitPolicies.RegisterPartition(c, options.Register)),
         };
 
         Assert.Equal(limit, permit);
@@ -71,9 +58,8 @@ public sealed class RateLimitingOptionsTests
     [InlineData("RateLimiting:Login:WindowSeconds", "0")]
     [InlineData("RateLimiting:ForgotPassword:PermitLimit", "0")]
     [InlineData("RateLimiting:ForgotPassword:WindowSeconds", "0")]
-    [InlineData("RateLimiting:Register:PermitLimit", "0")]
-    [InlineData("RateLimiting:Register:WindowSeconds", "-1")]
     [InlineData("RateLimiting:Login:PermitLimit", "-5")]
+    [InlineData("RateLimiting:ForgotPassword:WindowSeconds", "-1")]
     public void Validator_rejects_values_not_greater_than_zero_and_names_the_key(string key, string value)
     {
         var options = Bind((key, value));
@@ -122,7 +108,6 @@ public sealed class RateLimitingOptionsTests
     [Theory]
     [InlineData("Login", "/api/auth/login", 2)]
     [InlineData("ForgotPassword", "/api/auth/forgot-password", 1)]
-    [InlineData("Register", "/api/auth/register", 3)]
     public async Task Configured_limits_reach_the_registered_policies(string policy, string path, int limit)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

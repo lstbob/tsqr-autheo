@@ -9,7 +9,6 @@ public sealed class RateLimitingOptionsValidator : IValidateOptions<RateLimiting
         var failures = new List<string>();
         Check(failures, nameof(RateLimitingOptions.Login), options.Login);
         Check(failures, nameof(RateLimitingOptions.ForgotPassword), options.ForgotPassword);
-        Check(failures, nameof(RateLimitingOptions.Register), options.Register);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

@@ -177,7 +177,6 @@ internal sealed class FakeEmailSender : IEmailSender
 {
     public List<SentReset> Sent { get; } = [];
     public List<SentReset> RegistrationLinks { get; } = [];
-    public List<string> AccountExists { get; } = [];
     public Exception? SendException { get; set; }
 
     public Task SendPasswordResetAsync(
@@ -203,15 +202,6 @@ internal sealed class FakeEmailSender : IEmailSender
             throw SendException;
 
         RegistrationLinks.Add(new SentReset(email, token, expiresAt));
-        return Task.CompletedTask;
-    }
-
-    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
-    {
-        if (SendException is not null)
-            throw SendException;
-
-        AccountExists.Add(email);
         return Task.CompletedTask;
     }
 

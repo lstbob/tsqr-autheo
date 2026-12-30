@@ -8,7 +8,6 @@ public sealed class CapturingEmailSender : IEmailSender
     private readonly ConcurrentQueue<SentReset> _sent = new();
 
     private readonly ConcurrentQueue<SentReset> _registrationLinks = new();
-    private readonly ConcurrentQueue<string> _accountExists = new();
 
     private int _remainingFailures;
 
@@ -18,7 +17,6 @@ public sealed class CapturingEmailSender : IEmailSender
 
     public IReadOnlyCollection<SentReset> Sent => _sent.ToArray();
     public IReadOnlyCollection<SentReset> RegistrationLinks => _registrationLinks.ToArray();
-    public IReadOnlyCollection<string> AccountExists => _accountExists.ToArray();
 
     public Task SendPasswordResetAsync(
         string email,
@@ -40,12 +38,6 @@ public sealed class CapturingEmailSender : IEmailSender
             throw new InvalidOperationException("smtp down");
 
         _registrationLinks.Enqueue(new SentReset(email, token, expiresAt));
-        return Task.CompletedTask;
-    }
-
-    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
-    {
-        _accountExists.Enqueue(email);
         return Task.CompletedTask;
     }
 

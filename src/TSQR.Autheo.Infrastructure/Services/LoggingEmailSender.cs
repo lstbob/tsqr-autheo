@@ -29,16 +29,6 @@ public sealed class LoggingEmailSender(
         CancellationToken ct = default) =>
         LogLink("Registration", token, expiresAt);
 
-    public Task SendAccountExistsAsync(string email, CancellationToken ct = default)
-    {
-        if (!_options.LogResetToken)
-            LogNotConfigured();
-        else
-            logger.LogWarning("Registration requested for an address that has an account.");
-
-        return Task.CompletedTask;
-    }
-
     private Task LogLink(string kind, string token, DateTime expiresAt)
     {
         if (!_options.LogResetToken)
