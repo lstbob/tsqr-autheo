@@ -46,9 +46,9 @@ builder.Services.AddOptions<RateLimiterOptions>()
     .Configure<IOptions<RateLimitingOptions>>((options, limits) =>
         AuthRateLimitPolicies.Configure(options, limits.Value));
 
-builder.Services.AddOptionsWithValidateOnStart<ServiceCredentialOptions, ServiceCredentialOptionsValidator>()
+builder.Services.AddOptions<ServiceCredentialOptions>()
     .BindConfiguration(ServiceCredentialOptions.SectionName);
-builder.Services.AddSingleton<ServiceCallerAuthenticator>();
+builder.Services.AddSingleton<GatewayCallerAuthenticator>();
 
 builder.Services.AddOptionsWithValidateOnStart<IdentityServiceOptions>()
     .BindConfiguration(IdentityServiceOptions.SectionName)
