@@ -54,15 +54,17 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task The_change_email_endpoint_does_not_exist()
+    [Theory]
+    [InlineData("/api/auth/change-email")]
+    [InlineData("/api/auth/register")]
+    public async Task An_endpoint_that_identity_owns_now_does_not_exist(string path)
     {
         using var client = fixture.CreateClient();
         var account = await fixture.RegisterAccountAsync();
 
         using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-email", fixture.Tokens.CreateUserToken(account.Id),
-            JsonContent.Create(new { newEmail = TestAccounts.NewEmail() }));
+            HttpMethod.Post, path, fixture.Tokens.CreateUserToken(account.Id),
+            JsonContent.Create(new { email = TestAccounts.NewEmail(), fullName = "Ada Lovelace" }));
         request.Headers.Add("X-Service-Credential", AutheoWebApplicationFactory.GatewayCredential);
         var response = await client.SendAsync(request);
 

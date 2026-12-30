@@ -214,8 +214,8 @@ An event that is 24 hours old or older creates nothing. An existing account with
 An expired, unconfirmed registration with the email is replaced. The logs show the
 `UserId` only. If the email cannot be sent, the handler throws, the account, the link
 and the inbox row roll back, and the broker delivers again until the delivery limit and
-then moves the event to the dead-letter queue. `POST /api/auth/register` stays until
-tsqr-autheo issue 139.
+then moves the event to the dead-letter queue. Registration happens in identity;
+autheo has no registration endpoint.
 
 ### AccountConfirmed
 

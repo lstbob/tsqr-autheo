@@ -13,7 +13,6 @@ public class RateLimitingPipelineTests
     [Theory]
     [InlineData("login", "Login", 2)]
     [InlineData("forgot-password", "ForgotPassword", 3)]
-    [InlineData("register", "Register", 1)]
     public async Task ConfiguredPermitLimit_IsAppliedByThePipeline(string route, string policy, int limit)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
