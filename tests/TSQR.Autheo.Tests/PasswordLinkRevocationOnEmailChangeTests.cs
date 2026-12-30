@@ -86,8 +86,7 @@ public class PasswordLinkRevocationOnEmailChangeTests
 
     private void AssertStillValid(string token)
     {
-        Assert.False(LinkOf(token).IsUsed);
-        Assert.True(LinkOf(token).IsValid);
+        Assert.True(LinkOf(token).Verify(_time.GetUtcNow().UtcDateTime).IsSuccess);
     }
 
     [Fact]

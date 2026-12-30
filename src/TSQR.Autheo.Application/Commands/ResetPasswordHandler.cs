@@ -28,12 +28,13 @@ public sealed class ResetPasswordHandler(
         if (policy.IsFailure)
             return policy.Error;
 
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var tokenHash = PasswordResetTokenSecret.Hash(command.Token.Trim());
         var resetToken = await tokenRepo.GetByTokenHashAsync(tokenHash, ct);
 
         if (resetToken is null)
             return new ValidationError("Token", "Invalid or expired reset token.");
-        var verifyResult = resetToken.Verify();
+        var verifyResult = resetToken.Verify(now);
         if (verifyResult.IsFailure)
             return verifyResult.Error;
 
@@ -49,7 +50,7 @@ public sealed class ResetPasswordHandler(
         await userRepo.UpdateAsync(user, ct);
         if (!wasConfirmed)
             await bus.PublishAsync(
-                AccountConfirmed.For(user.Id.Value, user.Email, user.FullName, timeProvider.GetUtcNow().UtcDateTime), ct);
+                AccountConfirmed.For(user.Id.Value, user.Email, user.FullName, now), ct);
         await refreshRepo.RevokeAllForUserAsync(user.Id, command.ClientIp ?? "unknown", ct);
 
         resetToken.MarkAsUsed();
