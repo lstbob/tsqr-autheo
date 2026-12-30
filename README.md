@@ -24,7 +24,6 @@ All under `/api/auth`:
 
 | Method | Route                | Auth             | Purpose                                              |
 |--------|----------------------|------------------|------------------------------------------------------|
-| POST   | `/register`          | AllowAnonymous    | Take a name and an email, and send a link to set the password. The answer is the same for a known address. |
 | POST   | `/login`             | AllowAnonymous    | Email/password -> access + refresh token pair.      |
 | POST   | `/refresh`           | AllowAnonymous    | Rotate refresh token, return new access token.      |
 | POST   | `/revoke`            | Authenticated     | Revoke a refresh token chain.                        |
@@ -60,8 +59,6 @@ Environment variables:
 | `RateLimiting__Login__WindowSeconds` | Login window length in seconds (default `60`), must be greater than 0 |
 | `RateLimiting__ForgotPassword__PermitLimit` | Forgot-password requests allowed per window per client address (default `3`), must be greater than 0 |
 | `RateLimiting__ForgotPassword__WindowSeconds` | Forgot-password window length in seconds (default `60`), must be greater than 0 |
-| `RateLimiting__Register__PermitLimit` | Register requests allowed per window per client address (default `5`), must be greater than 0 |
-| `RateLimiting__Register__WindowSeconds` | Register window length in seconds (default `3600`), must be greater than 0 |
 | `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
 | `ServiceCredentials__Identity` | Credential of identity. It opens `/change-email`, and `/internal/auth/exchange` for autheo's own audience only. It must differ from the gateway credential, or autheo does not start |
 | `Identity__UseRoleGrants` | Reads the role grants from identity when `true` (default `false`) |

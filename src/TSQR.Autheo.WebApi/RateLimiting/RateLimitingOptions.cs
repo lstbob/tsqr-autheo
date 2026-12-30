@@ -7,8 +7,6 @@ public sealed class RateLimitingOptions
     public FixedWindowLimitOptions Login { get; set; } = new() { PermitLimit = 5, WindowSeconds = 60 };
 
     public FixedWindowLimitOptions ForgotPassword { get; set; } = new() { PermitLimit = 3, WindowSeconds = 60 };
-
-    public FixedWindowLimitOptions Register { get; set; } = new() { PermitLimit = 5, WindowSeconds = 3600 };
 }
 
 public sealed class FixedWindowLimitOptions

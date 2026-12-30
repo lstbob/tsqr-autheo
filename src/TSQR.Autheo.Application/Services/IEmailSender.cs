@@ -17,6 +17,4 @@ public interface IEmailSender
         string token,
         DateTime expiresAt,
         CancellationToken ct = default);
-
-    Task SendAccountExistsAsync(string email, CancellationToken ct = default);
 }

@@ -2,10 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TSQR.Autheo.WebApi.Controllers.Dtos;
 
-public record RegisterRequest(
-    [Required, EmailAddress] string Email,
-    [Required] string FullName);
-
 public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
 
 public record RefreshRequest([Required] string RefreshToken);

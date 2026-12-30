@@ -58,9 +58,6 @@ public sealed class AccountEmails(
         return (token, link);
     }
 
-    public Task SendAccountExistsAsync(User user, CancellationToken ct = default) =>
-        DeliverAsync(() => emailSender.SendAccountExistsAsync(user.Email, ct), ct);
-
     private static async Task DeliverAsync(Func<Task> send, CancellationToken ct)
     {
         try

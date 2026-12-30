@@ -18,7 +18,6 @@ namespace TSQR.Autheo.WebApi.Controllers;
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
-    IInteractor<RegisterCommand, Result> register,
     IInteractor<LoginCommand, Result<AuthTokenResponse>> login,
     IInteractor<RefreshCommand, Result<AuthTokenResponse>> refresh,
     IInteractor<RevokeCommand, Result> revoke,
@@ -32,17 +31,6 @@ public sealed class AuthController(
     IJwtTokenService jwt) : ControllerBase
 {
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
-
-    [HttpPost("register")]
-    [AllowAnonymous]
-    [EnableRateLimiting(AuthRateLimitPolicies.Register)]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
-    {
-        var result = await register.ExecuteAsync(new RegisterCommand(req.Email, req.FullName), ct);
-        return result.IsSuccess ? Ok() : ToError(result.Error);
-    }
 
     [HttpPost("login")]
     [AllowAnonymous]
