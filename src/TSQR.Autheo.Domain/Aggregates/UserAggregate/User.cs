@@ -149,25 +149,6 @@ public sealed class User : Entity<UserId>, IAggregateRoot
     public void Activate() { IsActive = true; UpdatedAt = DateTime.UtcNow; }
     public void ConfirmEmail() { IsEmailConfirmed = true; UpdatedAt = DateTime.UtcNow; }
 
-    /// <summary>
-    /// Changes the login email after the new address has been verified by the
-    /// identity service. Making this method the only write path keeps email
-    /// normalized and marks it confirmed.
-    /// </summary>
-    public Result ChangeEmail(string newEmail)
-    {
-        if (string.IsNullOrWhiteSpace(newEmail))
-            return new ValidationError("NewEmail", "Email must be provided.");
-
-        var normalized = newEmail.Trim().ToLowerInvariant();
-        if (normalized.Length > 200 || !MailAddress.TryCreate(normalized, out _))
-            return new ValidationError("NewEmail", "A valid email address is required.");
-
-        Email = normalized;
-        ConfirmEmail();
-        return Result.Success();
-    }
-
     public static string NormalizeEmail(string? email) => (email ?? "").Trim().ToLowerInvariant();
 
     /// <summary>

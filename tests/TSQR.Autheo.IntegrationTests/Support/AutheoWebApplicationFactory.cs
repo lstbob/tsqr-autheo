@@ -25,7 +25,6 @@ public sealed class AutheoWebApplicationFactory(
     public BrokerProbes Probes { get; } = new();
 
     public const string GatewayCredential = "integration-test-gateway-credential";
-    public const string IdentityCredential = "integration-test-identity-credential";
     public const string IdentityGrantsKey = "integration-test-grants-key";
 
     public CapturingEmailSender EmailSender { get; } = new();
@@ -41,7 +40,6 @@ public sealed class AutheoWebApplicationFactory(
         builder.UseSetting("Jwt:PublicKeyBase64", signingKey.PublicKeyBase64);
         builder.UseSetting("Jwt:KeyId", signingKey.KeyId);
         builder.UseSetting("ServiceCredentials:Gateway", GatewayCredential);
-        builder.UseSetting("ServiceCredentials:Identity", IdentityCredential);
         builder.UseSetting("RabbitMq:Host", broker?.Host ?? "");
         if (broker is not null)
         {

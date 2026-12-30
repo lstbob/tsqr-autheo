@@ -43,25 +43,17 @@ user token to a service that expects a different audience.
 
 The exchange endpoint is outside `/api` so no gateway catch-all route can expose
 it. It accepts source tokens with an audience listed in
-`Jwt:ExchangeSourceAudiences` (`tsqr-gateway` and `tsqr-identity` by default).
-Identity uses the endpoint for its email-change flow: the identity service
-receives an `aud=tsqr-identity` token, exchanges it for `aud=tsqr-autheo`, and
-calls autheo's internal change-email endpoint. The exchanged token preserves
-`sub` and the caller's claims.
+`Jwt:ExchangeSourceAudiences` (`tsqr-gateway` by default). The exchanged token
+preserves `sub` and the caller's claims.
 
-Each calling service has its own credential, and autheo gives each one only the
-access that it needs. A missing or wrong credential gets a 403.
-
-| Caller | Token exchange | Email change |
-|---|---|---|
-| gateway | every service audience | no |
-| identity | `tsqr-autheo` only | yes |
+Only the gateway credential opens the endpoint. A missing or wrong credential
+gets a 403. Email changes reach autheo as the `UserEmailChanged` event.
 
 ## Configuration
 
 | Service | Configuration |
 |---|---|
-| `tsqr-autheo` | `Jwt:Audience=tsqr-autheo`, `Jwt:UserAudience=tsqr-gateway`, `Jwt:ServiceAudiences=<semicolon-separated list>`, `Jwt:ExchangeSourceAudiences=tsqr-gateway;tsqr-identity`, `Jwt:ServiceTokenExpirationMinutes=5`; plus `Jwt:PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt:PrivateKeyPath` and `Jwt:KeyId`; `Jwt:PublicKeys` should list the active key and any rotation key; `ServiceCredentials:Gateway` and `ServiceCredentials:Identity` |
+| `tsqr-autheo` | `Jwt:Audience=tsqr-autheo`, `Jwt:UserAudience=tsqr-gateway`, `Jwt:ServiceAudiences=<semicolon-separated list>`, `Jwt:ExchangeSourceAudiences=tsqr-gateway`, `Jwt:ServiceTokenExpirationMinutes=5`; plus `Jwt:PrivateKeyBase64` (base64-encoded PKCS#8 PEM) or `Jwt:PrivateKeyPath` and `Jwt:KeyId`; `Jwt:PublicKeys` should list the active key and any rotation key; `ServiceCredentials:Gateway` |
 | `tsqr-gateway` | `Jwt:Audience=tsqr-gateway`, `Autheo:ServiceCredential=<gateway credential>`; `Jwt:PublicKeys` or the single public-key settings |
 | every other service | `Jwt:Audience=tsqr-<service>`; `Jwt:PublicKeys` (recommended during rotation) or `Jwt:PublicKeyBase64`/`Jwt:PublicKeyPath` with `Jwt:KeyId` |
 

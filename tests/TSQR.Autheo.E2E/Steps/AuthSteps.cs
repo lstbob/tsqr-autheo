@@ -165,9 +165,6 @@ public sealed class AuthSteps(ScenarioState state)
     public async Task WhenIOpenTheResetLinkInTheEmail() =>
         state.ResetToken = await Mailbox.WaitForPasswordToken(state.Email!, "Reset your TownsSquare password");
 
-    [Then("the user gets the email {string}")]
-    public Task ThenTheUserGetsTheEmail(string subject) => Mailbox.WaitForText(state.Email!, subject);
-
     [When("I set the new password {string} with the link")]
     public async Task WhenISetTheNewPasswordWithTheLink(string newPassword)
     {

@@ -23,11 +23,9 @@ public sealed class AuthController(
     IInteractor<RevokeCommand, Result> revoke,
     IInteractor<MeQuery, Result<UserInfo>> me,
     IInteractor<ChangePasswordCommand, Result> changePassword,
-    IInteractor<ChangeEmailCommand, Result> changeEmail,
     IInteractor<ForgotPasswordCommand, Result> forgotPassword,
     IInteractor<ResetPasswordCommand, Result> resetPassword,
-    ServiceCallerAuthenticator serviceCallers,
-    IOptions<JwtOptions> jwtOptions,
+    GatewayCallerAuthenticator gatewayCaller,
     IJwtTokenService jwt) : ControllerBase
 {
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -98,28 +96,6 @@ public sealed class AuthController(
         return result.IsSuccess ? Ok() : ToError(result.Error);
     }
 
-    [Authorize]
-    [HttpPost("change-email")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ChangeEmail(ChangeEmailRequest req, CancellationToken ct)
-    {
-        // Only the identity service may perform this change; it has already
-        // verified ownership of the new address out of band.
-        if (serviceCallers.Authenticate(Request) != ServiceCaller.Identity)
-            return InternalOnly();
-
-        var sub = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)
-                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (sub is null || !Guid.TryParse(sub, out var uid))
-            return Unauthorized();
-
-        var result = await changeEmail.ExecuteAsync(new ChangeEmailCommand(uid, req.NewEmail), ct);
-        return result.IsSuccess ? Ok() : ToError(result.Error);
-    }
-
     [AllowAnonymous]
     [HttpPost("forgot-password")]
     [EnableRateLimiting(AuthRateLimitPolicies.ForgotPassword)]
@@ -141,7 +117,7 @@ public sealed class AuthController(
     }
 
     /// <summary>
-    /// Internal token exchange used by the gateway and identity. This route is
+    /// Internal token exchange used by the gateway. This route is
     /// deliberately outside <c>/api</c> so the gateway's public catch-all
     /// routes cannot expose it.
     /// </summary>
@@ -153,7 +129,7 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
     public IActionResult Exchange(ExchangeTokenRequest req)
     {
-        if (!MayExchangeFor(serviceCallers.Authenticate(Request), req.Audience))
+        if (!gatewayCaller.IsAuthenticated(Request))
             return InternalOnly();
 
         var authorization = Request.Headers.Authorization.ToString();
@@ -179,13 +155,6 @@ public sealed class AuthController(
     [AllowAnonymous]
     [HttpGet("health")]
     public IActionResult Health() => Ok(new { status = "ok", service = "tsqr-autheo", time = DateTime.UtcNow });
-
-    private bool MayExchangeFor(ServiceCaller? caller, string audience) => caller switch
-    {
-        ServiceCaller.Gateway => true,
-        ServiceCaller.Identity => string.Equals(audience, jwtOptions.Value.Audience, StringComparison.Ordinal),
-        _ => false,
-    };
 
     private ObjectResult InternalOnly() => StatusCode(
         StatusCodes.Status403Forbidden,

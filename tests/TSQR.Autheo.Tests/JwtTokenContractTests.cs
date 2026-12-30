@@ -197,24 +197,16 @@ public class JwtTokenContractTests
     }
 
     [Fact]
-    public void IssueServiceToken_AllowsIdentityToExchangeForAutheo()
+    public void IssueServiceToken_RefusesATokenOfAnotherServiceAsTheSource()
     {
         using var rsa = RSA.Create(2048);
         var service = new JwtTokenService(Options.Create(CreateExchangeOptions(rsa)));
         var user = CreateUser();
         var (userToken, _, _) = service.IssueAccessToken(user, 42, TestGrants.Legacy(user), "127.0.0.1");
-
         var (identityToken, _) = service.IssueServiceToken(userToken, "tsqr-identity");
-        var (autheoToken, _) = service.IssueServiceToken(identityToken, "tsqr-autheo");
 
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(autheoToken);
-        Assert.Contains("tsqr-autheo", jwt.Audiences);
-        Assert.Equal(
-            user.Id.Value.ToString(),
-            jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
-        Assert.Contains(
-            jwt.Claims,
-            c => c.Type == JwtOptions.TokenUseClaim && c.Value == JwtOptions.ServiceTokenUse);
+        Assert.Throws<UnauthorizedAccessException>(
+            () => service.IssueServiceToken(identityToken, "tsqr-autheo"));
     }
 
     [Fact]
@@ -522,7 +514,7 @@ public class JwtTokenContractTests
         options.UserAudience = "tsqr-gateway";
         options.ServiceAudiences =
             "tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity";
-        options.ExchangeSourceAudiences = "tsqr-gateway;tsqr-identity";
+        options.ExchangeSourceAudiences = "tsqr-gateway";
         options.ServiceTokenExpirationMinutes = 5;
         return options;
     }

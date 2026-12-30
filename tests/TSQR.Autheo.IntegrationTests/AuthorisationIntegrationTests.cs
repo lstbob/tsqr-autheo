@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using TSQR.Autheo.WebApi.Controllers.Dtos;
 
 namespace TSQR.Autheo.IntegrationTests;
 
@@ -55,67 +54,26 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Change_email_without_a_service_credential_returns_403()
-    {
-        using var client = fixture.CreateClient();
-        var account = await fixture.RegisterAccountAsync();
-        var token = fixture.Tokens.CreateUserToken(account.Id);
-
-        using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-email", token,
-            JsonContent.Create(new ChangeEmailRequest(TestAccounts.NewEmail())));
-        var response = await client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
     [Theory]
-    [InlineData("X-Service-Credential", "wrong-credential")]
-    [InlineData("X-Service-Credential", AutheoWebApplicationFactory.GatewayCredential)]
-    [InlineData("X-Internal-Api-Key", AutheoWebApplicationFactory.IdentityCredential)]
-    public async Task Change_email_without_the_identity_credential_returns_403(string header, string credential)
+    [InlineData("/api/auth/change-email")]
+    [InlineData("/api/auth/register")]
+    public async Task An_endpoint_that_identity_owns_now_does_not_exist(string path)
     {
         using var client = fixture.CreateClient();
         var account = await fixture.RegisterAccountAsync();
-        var token = fixture.Tokens.CreateUserToken(account.Id);
 
         using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-email", token,
-            JsonContent.Create(new ChangeEmailRequest(TestAccounts.NewEmail())));
-        request.Headers.Add(header, credential);
+            HttpMethod.Post, path, fixture.Tokens.CreateUserToken(account.Id),
+            JsonContent.Create(new { email = TestAccounts.NewEmail(), fullName = "Ada Lovelace" }));
+        request.Headers.Add("X-Service-Credential", AutheoWebApplicationFactory.GatewayCredential);
         var response = await client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var email = await fixture.ScalarAsync<string>(
-            "SELECT Email FROM Users WHERE Id = @Id", ("Id", account.Id));
-        Assert.Equal(account.Email, email);
-    }
-
-    [Fact]
-    public async Task Change_email_with_the_identity_credential_changes_the_row()
-    {
-        using var client = fixture.CreateClient();
-        var account = await fixture.RegisterAccountAsync();
-        var token = fixture.Tokens.CreateUserToken(account.Id);
-        var newEmail = TestAccounts.NewEmail();
-
-        using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-email", token,
-            JsonContent.Create(new ChangeEmailRequest(newEmail)));
-        request.Headers.Add("X-Service-Credential", AutheoWebApplicationFactory.IdentityCredential);
-        var response = await client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var email = await fixture.ScalarAsync<string>(
-            "SELECT Email FROM Users WHERE Id = @Id", ("Id", account.Id));
-        Assert.Equal(newEmail.ToLowerInvariant(), email);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
     [InlineData(AutheoWebApplicationFactory.GatewayCredential, "tsqr-autheo")]
     [InlineData(AutheoWebApplicationFactory.GatewayCredential, "tsqr-tool-lib")]
-    [InlineData(AutheoWebApplicationFactory.IdentityCredential, "tsqr-autheo")]
     public async Task Exchange_with_an_allowed_service_credential_returns_a_token(string credential, string audience)
     {
         using var client = fixture.CreateClient();
@@ -130,7 +88,6 @@ public sealed class AuthorisationIntegrationTests(AutheoFixture fixture)
     [Theory]
     [InlineData("X-Service-Credential", null, "tsqr-autheo")]
     [InlineData("X-Service-Credential", "wrong-credential", "tsqr-autheo")]
-    [InlineData("X-Service-Credential", AutheoWebApplicationFactory.IdentityCredential, "tsqr-tool-lib")]
     [InlineData("X-Internal-Api-Key", AutheoWebApplicationFactory.GatewayCredential, "tsqr-autheo")]
     public async Task Exchange_without_an_allowed_service_credential_returns_403(
         string header, string? credential, string audience)

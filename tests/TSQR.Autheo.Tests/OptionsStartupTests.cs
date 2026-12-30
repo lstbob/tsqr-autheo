@@ -116,7 +116,6 @@ public class OptionsStartupTests
             builder.UseSetting("Jwt:PublicKeyPath", "");
             builder.UseSetting("Jwt:PublicKeys", "");
             builder.UseSetting("ServiceCredentials:Gateway", "gateway-startup-test-credential-0123456789");
-            builder.UseSetting("ServiceCredentials:Identity", "identity-startup-test-credential-0123456789");
             foreach (var (key, value) in settings)
                 builder.UseSetting(key, value);
         });
