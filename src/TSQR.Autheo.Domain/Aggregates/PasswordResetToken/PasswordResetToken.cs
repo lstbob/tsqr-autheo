@@ -13,13 +13,11 @@ public sealed class PasswordResetToken
     public bool IsUsed { get; private set; }
     public DateTime? UsedAt { get; private set; }
 
-    public bool IsValid => !IsUsed && ExpiresAt > DateTime.UtcNow;
-
-    public Result Verify()
+    public Result Verify(DateTime now)
     {
         if (IsUsed)
             return new ValidationError("Token", "Invalid or expired reset token.");
-        if (ExpiresAt <= DateTime.UtcNow)
+        if (ExpiresAt <= now)
             return new ValidationError("Token", "Invalid or expired reset token.");
         return Result.Success();
     }

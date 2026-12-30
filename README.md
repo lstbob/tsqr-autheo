@@ -30,7 +30,6 @@ All under `/api/auth`:
 | POST   | `/revoke`            | Authenticated     | Revoke a refresh token chain.                        |
 | GET    | `/me`                | Authenticated     | Return user info from the bearer token.              |
 | POST   | `/change-password`   | Authenticated     | Change own password using current password.         |
-| POST   | `/change-email`      | Internal service  | Verified email change from the identity service.     |
 | POST   | `/forgot-password`   | AllowAnonymous    | Send a reset link, or a new registration link to an unconfirmed user. Always returns 200. |
 | POST   | `/reset-password`    | AllowAnonymous    | Consume a link token, set the password and confirm the email. |
 | GET    | `/health`            | AllowAnonymous    | Liveness/readiness probe for compose healthchecks. |
@@ -39,7 +38,7 @@ There is also an internal, non-`/api` endpoint:
 
 | Method | Route | Auth | Purpose |
 |--------|-------|------|---------|
-| POST | `/internal/auth/exchange` | Internal key + source token | Exchange a user or identity service token for a short-lived token scoped to a downstream service audience. |
+| POST | `/internal/auth/exchange` | Internal key + source token | Exchange a user token for a short-lived token scoped to a downstream service audience. |
 
 ## Configuration
 
@@ -54,7 +53,7 @@ Environment variables:
 | `Jwt__Audience` | Autheo's own API audience (`tsqr-autheo`) |
 | `Jwt__UserAudience` | User token audience validated by the gateway (`tsqr-gateway`) |
 | `Jwt__ServiceAudiences` | Semicolon-separated audiences the gateway may exchange for |
-| `Jwt__ExchangeSourceAudiences` | Audiences accepted by `/internal/auth/exchange` (`tsqr-gateway;tsqr-identity`) |
+| `Jwt__ExchangeSourceAudiences` | Audiences accepted by `/internal/auth/exchange` (`tsqr-gateway`) |
 | `Jwt__ServiceTokenExpirationMinutes` | Exchanged service-token lifetime (default `5`) |
 | `RateLimiting__Login__PermitLimit` | Login requests allowed per window per client address (default `5`), must be greater than 0 |
 | `RateLimiting__Login__WindowSeconds` | Login window length in seconds (default `60`), must be greater than 0 |
@@ -63,7 +62,6 @@ Environment variables:
 | `RateLimiting__Register__PermitLimit` | Register requests allowed per window per client address (default `5`), must be greater than 0 |
 | `RateLimiting__Register__WindowSeconds` | Register window length in seconds (default `3600`), must be greater than 0 |
 | `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
-| `ServiceCredentials__Identity` | Credential of identity. It opens `/change-email`, and `/internal/auth/exchange` for autheo's own audience only. It must differ from the gateway credential, or autheo does not start |
 | `Identity__UseRoleGrants` | Reads the role grants from identity when `true` (default `false`) |
 | `Identity__BaseUrl` | Base URL of identity. Must be an absolute HTTP or HTTPS URL when `Identity__UseRoleGrants` is `true`, or autheo does not start |
 | `Identity__InternalApiKey` | Key that autheo sends to identity for role grants. Used only when `Identity__UseRoleGrants` is `true` |
@@ -102,7 +100,6 @@ ASPNETCORE_ENVIRONMENT=Development \
   Jwt__PrivateKeyBase64="$(base64 -w0 jwt-private.pem)" \
   Jwt__PublicKeyBase64="$(base64 -w0 jwt-public.pem)" \
   ServiceCredentials__Gateway='<gateway-credential>' \
-  ServiceCredentials__Identity='<identity-credential>' \
   Email__LogResetToken='true' \
   dotnet run --project src/TSQR.Autheo.WebApi
 ```

@@ -112,7 +112,7 @@ public class DomainValidationTests
             "token-hash",
             DateTime.UtcNow.AddMinutes(-1));
 
-        var result = token.Verify();
+        var result = token.Verify(DateTime.UtcNow);
 
         Assert.True(result.IsFailure);
         Assert.IsType<ValidationError>(result.Error);
@@ -127,7 +127,7 @@ public class DomainValidationTests
             DateTime.UtcNow.AddHours(1));
         token.MarkAsUsed();
 
-        var result = token.Verify();
+        var result = token.Verify(DateTime.UtcNow);
 
         Assert.True(result.IsFailure);
         Assert.IsType<ValidationError>(result.Error);
@@ -141,7 +141,7 @@ public class DomainValidationTests
             "token-hash",
             DateTime.UtcNow.AddHours(1));
 
-        Assert.True(token.Verify().IsSuccess);
+        Assert.True(token.Verify(DateTime.UtcNow).IsSuccess);
     }
 
     private static User NewUser() =>

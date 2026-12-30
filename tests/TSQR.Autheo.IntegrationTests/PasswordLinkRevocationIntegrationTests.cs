@@ -53,26 +53,6 @@ public sealed class PasswordLinkRevocationIntegrationTests(AutheoFixture fixture
     }
 
     [Fact]
-    public async Task Reset_password_with_a_link_from_before_change_email_returns_400()
-    {
-        using var client = fixture.CreateClient();
-        var account = await fixture.RegisterAccountAsync();
-        var oldToken = await RequestLinkAsync(client, account);
-        var newEmail = TestAccounts.NewEmail().ToLowerInvariant();
-
-        using var request = TestAccounts.Bearer(
-            HttpMethod.Post, "/api/auth/change-email", fixture.Tokens.CreateUserToken(account.Id),
-            JsonContent.Create(new ChangeEmailRequest(newEmail)));
-        request.Headers.Add("X-Service-Credential", AutheoWebApplicationFactory.IdentityCredential);
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
-
-        Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(client, oldToken)).StatusCode);
-        Assert.True(await IsUsed(oldToken));
-        var fresh = await RequestLinkAsync(client, newEmail);
-        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(client, fresh)).StatusCode);
-    }
-
-    [Fact]
     public async Task A_rejected_UserEmailChanged_keeps_the_open_link_valid()
     {
         using var client = fixture.CreateClient();
