@@ -11,10 +11,10 @@ namespace TSQR.Autheo.WebApi.Controllers;
 
 [ApiController]
 public sealed class InternalUsersController(
-    IInteractor<ListUserRolesQuery, Result<UserRolePage>> listRoles,
-    InternalCallerAuthenticator internalCaller) : ControllerBase
+    IInteractor<ListUserRolesQuery, Result<UserRolePage>> listRoles) : ControllerBase
 {
     [AllowAnonymous]
+    [ServiceFilter(typeof(InternalApiKeyFilter))]
     [HttpGet("/internal/users/roles")]
     [ProducesResponseType(typeof(UserRolePageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -22,11 +22,6 @@ public sealed class InternalUsersController(
     public async Task<IActionResult> ListRoles(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 100, CancellationToken ct = default)
     {
-        if (!internalCaller.IsAuthenticated(Request))
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new ErrorResponse("Forbidden", "This endpoint is for internal service calls only."));
-
         var result = await listRoles.ExecuteAsync(new ListUserRolesQuery(page, pageSize), ct);
         if (!result.IsSuccess)
             return BadRequest(new ErrorResponse(result.Error.Code, result.Error.Message));

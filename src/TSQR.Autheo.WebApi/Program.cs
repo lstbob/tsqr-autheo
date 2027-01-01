@@ -52,6 +52,7 @@ builder.Services.AddSingleton<GatewayCallerAuthenticator>();
 builder.Services.AddOptions<InternalApiOptions>()
     .BindConfiguration(InternalApiOptions.SectionName);
 builder.Services.AddSingleton<InternalCallerAuthenticator>();
+builder.Services.AddSingleton<InternalApiKeyFilter>();
 
 builder.Services.AddOptionsWithValidateOnStart<IdentityServiceOptions>()
     .BindConfiguration(IdentityServiceOptions.SectionName)
