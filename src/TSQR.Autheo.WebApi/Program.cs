@@ -49,6 +49,9 @@ builder.Services.AddOptions<RateLimiterOptions>()
 builder.Services.AddOptions<ServiceCredentialOptions>()
     .BindConfiguration(ServiceCredentialOptions.SectionName);
 builder.Services.AddSingleton<GatewayCallerAuthenticator>();
+builder.Services.AddOptions<InternalApiOptions>()
+    .BindConfiguration(InternalApiOptions.SectionName);
+builder.Services.AddSingleton<InternalCallerAuthenticator>();
 
 builder.Services.AddOptionsWithValidateOnStart<IdentityServiceOptions>()
     .BindConfiguration(IdentityServiceOptions.SectionName)
@@ -101,6 +104,7 @@ builder.Services.AddScoped<IInboxStore, DapperInboxStore>();
 builder.Services.AddScoped<IOutboxStore, DapperOutboxStore>();
 builder.Services.AddScoped<ICrossDomainEventBus, OutboxCrossDomainEventBus>();
 builder.Services.AddScoped<IConfirmedAccountReader, ConfirmedAccountReader>();
+builder.Services.AddScoped<IUserRoleReader, UserRoleReader>();
 builder.Services.AddOptionsWithValidateOnStart<AccountConfirmedBackfillOptions>()
     .BindConfiguration(AccountConfirmedBackfillOptions.SectionName)
     .Validate(

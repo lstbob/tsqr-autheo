@@ -38,6 +38,7 @@ There is also an internal, non-`/api` endpoint:
 | Method | Route | Auth | Purpose |
 |--------|-------|------|---------|
 | POST | `/internal/auth/exchange` | Internal key + source token | Exchange a user token for a short-lived token scoped to a downstream service audience. |
+| GET | `/internal/users/roles` | `X-Internal-Api-Key` | Page of `sub` and stored role name for users whose role is not `Regular`. Query: `page` (default 1), `pageSize` (default 100, max 500). |
 
 ## Configuration
 
@@ -59,6 +60,7 @@ Environment variables:
 | `RateLimiting__ForgotPassword__PermitLimit` | Forgot-password requests allowed per window per client address (default `3`), must be greater than 0 |
 | `RateLimiting__ForgotPassword__WindowSeconds` | Forgot-password window length in seconds (default `60`), must be greater than 0 |
 | `ServiceCredentials__Gateway` | Credential of the gateway. It opens `/internal/auth/exchange` for every service audience. The gateway sends it as `X-Service-Credential` |
+| `InternalApi__Key` | Key that opens `/internal/users/roles`. Callers send it as `X-Internal-Api-Key`. With no key, every call is rejected |
 | `Identity__UseRoleGrants` | Reads the role grants from identity when `true` (default `false`) |
 | `Identity__BaseUrl` | Base URL of identity. Must be an absolute HTTP or HTTPS URL when `Identity__UseRoleGrants` is `true`, or autheo does not start |
 | `Identity__InternalApiKey` | Key that autheo sends to identity for role grants. Used only when `Identity__UseRoleGrants` is `true` |

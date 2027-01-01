@@ -54,15 +54,15 @@ public class InternalUsersRouteTests
         {
             var prefix = type.GetCustomAttribute<RouteAttribute>()?.Template ?? string.Empty;
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-            foreach (var attribute in method.GetCustomAttributes<HttpMethodAttribute>())
-            {
-                var template = attribute.Template ?? string.Empty;
-                var full = template.StartsWith('/')
-                    ? template
-                    : "/" + string.Join('/', new[] { prefix, template }.Where(s => s.Length > 0)).TrimStart('/');
-                foreach (var verb in attribute.HttpMethods)
-                    yield return (verb.ToUpperInvariant(), full, method);
-            }
+                foreach (var attribute in method.GetCustomAttributes<HttpMethodAttribute>())
+                {
+                    var template = attribute.Template ?? string.Empty;
+                    var full = template.StartsWith('/')
+                        ? template
+                        : "/" + string.Join('/', new[] { prefix, template }.Where(s => s.Length > 0)).TrimStart('/');
+                    foreach (var verb in attribute.HttpMethods)
+                        yield return (verb.ToUpperInvariant(), full, method);
+                }
         }
     }
 }
