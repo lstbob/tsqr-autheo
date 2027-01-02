@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<ForgotPasswordCommand, Result>, ForgotPasswordHandler>();
         services.AddScoped<IInteractor<ResetPasswordCommand, Result>, ResetPasswordHandler>();
         services.AddScoped<IInteractor<PublishAccountConfirmedForExistingUsersCommand, Result<int>>, PublishAccountConfirmedForExistingUsersHandler>();
+        services.AddScoped<IInteractor<ListUserRolesQuery, Result<UserRolePage>>, ListUserRolesHandler>();
         return services;
     }
 }
